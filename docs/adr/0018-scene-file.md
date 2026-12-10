@@ -164,8 +164,8 @@ The values of the triangle and texel limits are left to the tasks that build the
 ## Consequences
 
 - Lumen needs a JSON reader that hands over a number token's text: R-DEP-1 allows no registry crate
-  (ADR 0012), and many JSON readers turn numbers into floats. The job file of ADR 0015 needs a JSON
-  reader too, so one reader can serve both.
+  (ADR 0012), and many JSON readers turn numbers into floats. flyingrobots/lumen#211 builds one,
+  float-free, keeping number tokens verbatim, for the job file of ADR 0015 and for scene files.
 - The JSON Schema can describe a number's place and type but cannot see how it is written, nor run
   Bunny's rule; Lumen's validator stays the authority on numbers, as Geordi's validator is for its
   profile.
