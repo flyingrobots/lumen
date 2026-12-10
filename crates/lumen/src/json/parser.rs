@@ -15,10 +15,14 @@ enum Frame {
 
 /// Reads `bytes` as one JSON document under `limits`.
 ///
-/// The input is checked against the size limit before anything is read, and each container
-/// against the depth limit before anything is stored for it. The tree is built with an explicit
-/// stack of at most `limits.max_depth()` frames, so no input recurses. See the
-/// [module](self) for what is accepted and refused.
+/// The input is one RFC 8259 value in UTF-8, with no byte order mark, and white space around
+/// it; anything after it is refused. A number is kept as written once it is checked against the
+/// grammar. A string's escapes are decoded, and the escape of a surrogate that is not half of a
+/// pair is refused. An object keeps its members in document order and refuses a key it already
+/// has, compared after decoding. The input is checked against the size limit before anything is
+/// read, and each container against the depth limit before anything is stored for it. The tree
+/// is built with an explicit stack of at most `limits.max_depth()` frames, so no input recurses.
+/// [`JSON_READER_ID`](crate::JSON_READER_ID) names this contract.
 ///
 /// # Errors
 ///

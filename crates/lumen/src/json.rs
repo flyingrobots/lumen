@@ -52,6 +52,7 @@ pub use limits::{
 pub use parser::parse_json;
 pub use value::JsonValue;
 
-/// The identity of this reader's contract: the grammar, the UTF-8 rule, the refusals above and
-/// the position rule. A change to any of them is a new identity.
+/// The identity of this reader's contract: the grammar, the UTF-8 rule and the refusals of
+/// [`parse_json`], and the position rule of [`JsonError`]. A change to any of them is a new
+/// identity.
 pub const JSON_READER_ID: &str = "lumen-json-reader/1";
