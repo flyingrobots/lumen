@@ -59,3 +59,19 @@ fn a_stored_block_refused_at_the_limit_requests_no_capacity_and_reads_no_data() 
     assert_eq!(refused.kind(), &InflateErrorKind::OutputLimit { limit: 63 });
     assert_eq!((output.bytes.capacity(), input.remaining()), (0, 64));
 }
+
+/// A caller may pass `usize::MAX` as "no limit", above the `isize::MAX` bytes a `Vec<u8>` can
+/// hold. Growth past that is refused as the limit, never a panic (`inflate_zlib`'s "Does not
+/// panic"; ADR 0012). On this host the request is refused before any allocation, so the test
+/// allocates nothing.
+#[test]
+fn a_growth_past_what_a_buffer_can_hold_is_refused_as_the_limit_without_a_panic() {
+    let mut output = Output::new(usize::MAX, 32_768);
+    let count = isize::MAX.unsigned_abs() + 1;
+
+    let refused = output.reserve(count, 5).unwrap_err();
+
+    let kind = InflateErrorKind::OutputLimit { limit: usize::MAX };
+    assert_eq!((refused.kind(), refused.offset()), (&kind, 5));
+    assert_eq!((output.bytes.len(), output.bytes.capacity()), (0, 0));
+}
