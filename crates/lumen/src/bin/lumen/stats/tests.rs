@@ -135,12 +135,14 @@ fn a_scene_without_a_sun_says_so() {
 const REFERENCE: &str = include_str!("../../../../../../docs/reference/cli.md");
 
 /// The section of the command reference about messages of type `kind`: from its heading,
-/// ``### `kind` ``, to the next heading.
-fn section(kind: &str) -> &'static str {
+/// ``### `kind` ``, to the next heading. The page is read with `\n` line ends, however the
+/// checkout wrote them (Git on Windows checks text out with `\r\n`).
+fn section(kind: &str) -> String {
+    let reference = REFERENCE.replace("\r\n", "\n");
     let heading = format!("### `{kind}`\n");
-    let at = REFERENCE.find(&heading).unwrap_or_else(|| panic!("no section for {kind}"));
-    let rest = &REFERENCE[at + heading.len()..];
-    &rest[..rest.find("\n#").unwrap_or(rest.len())]
+    let at = reference.find(&heading).unwrap_or_else(|| panic!("no section for {kind}"));
+    let rest = &reference[at + heading.len()..];
+    rest[..rest.find("\n#").unwrap_or(rest.len())].to_owned()
 }
 
 /// Every member path of `object`: its keys, a nested object's keys after a dot, and the keys of
