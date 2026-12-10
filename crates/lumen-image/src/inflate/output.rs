@@ -10,6 +10,10 @@ mod tests;
 /// The first capacity requested, before the output doubles towards its limit.
 const FIRST_CAPACITY: usize = 4_096;
 
+/// The most bytes a `Vec<u8>` can hold on this target (`isize::MAX`): `Vec` panics on a request
+/// beyond it, and a caller's limit may be larger (`usize::MAX` as "no limit").
+const MOST_BYTES: usize = isize::MAX.unsigned_abs();
+
 /// The bytes decoded so far, never more than `limit`, in a buffer that never requests capacity
 /// beyond `limit`.
 pub(super) struct Output {
@@ -32,15 +36,17 @@ impl Output {
     }
 
     /// Makes room for `count` more bytes, refusing (at `offset`) if they pass the limit.
-    /// Capacity grows by doubling, capped at the limit.
+    /// Capacity grows by doubling, capped at the limit ([`grown`]). A growth the buffer cannot
+    /// make (more than [`MOST_BYTES`], or more than the allocator grants) is refused as the
+    /// limit too: it is reported, never a panic or an abort.
     fn reserve(&mut self, count: usize, offset: usize) -> Result<(), InflateError> {
+        let limit = self.limit;
+        let refused = || InflateError::new(InflateErrorKind::OutputLimit { limit }, offset);
         let len = self.bytes.len();
-        let needed = len.checked_add(count).filter(|&n| n <= self.limit).ok_or(
-            InflateError::new(InflateErrorKind::OutputLimit { limit: self.limit }, offset),
-        )?;
+        let needed = len.checked_add(count).filter(|&n| n <= limit).ok_or_else(refused)?;
         if needed > self.bytes.capacity() {
-            let target = self.bytes.capacity().saturating_mul(2).max(FIRST_CAPACITY).max(needed);
-            self.bytes.reserve_exact(target.min(self.limit) - len);
+            let target = grown(self.bytes.capacity(), needed, limit, MOST_BYTES);
+            self.bytes.try_reserve_exact(target - len).map_err(|_| refused())?;
         }
         Ok(())
     }
@@ -95,4 +101,12 @@ impl Output {
         }
         Ok(())
     }
+}
+
+/// The capacity to grow to when `needed` bytes do not fit in `capacity`: double it, at least
+/// [`FIRST_CAPACITY`], but no more than `limit` (the caller's, at least `needed`) or `most` (what
+/// a buffer can hold). It is never below `needed`, so a `needed` beyond `most` stays beyond it
+/// and the reservation refuses it.
+fn grown(capacity: usize, needed: usize, limit: usize, most: usize) -> usize {
+    capacity.saturating_mul(2).max(FIRST_CAPACITY).min(limit).min(most).max(needed)
 }

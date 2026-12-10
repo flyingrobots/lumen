@@ -4,7 +4,7 @@
 //! Oracle: the contract of `OutputLimit` ("the output's buffer never requests capacity beyond
 //! it"), read from the buffer's own capacity.
 
-use super::Output;
+use super::{grown, Output};
 use crate::inflate::bits::BitReader;
 use crate::inflate::error::InflateErrorKind;
 
@@ -58,4 +58,38 @@ fn a_stored_block_refused_at_the_limit_requests_no_capacity_and_reads_no_data() 
 
     assert_eq!(refused.kind(), &InflateErrorKind::OutputLimit { limit: 63 });
     assert_eq!((output.bytes.capacity(), input.remaining()), (0, 64));
+}
+
+/// A caller may pass `usize::MAX` as "no limit", above the `isize::MAX` bytes a `Vec<u8>` can
+/// hold. Growth past that is refused as the limit, never a panic (`inflate_zlib`'s "Does not
+/// panic"; ADR 0012). On this host the request is refused before any allocation, so the test
+/// allocates nothing.
+#[test]
+fn a_growth_past_what_a_buffer_can_hold_is_refused_as_the_limit_without_a_panic() {
+    let mut output = Output::new(usize::MAX, 32_768);
+    let count = isize::MAX.unsigned_abs() + 1;
+
+    let refused = output.reserve(count, 5).unwrap_err();
+
+    let kind = InflateErrorKind::OutputLimit { limit: usize::MAX };
+    assert_eq!((refused.kind(), refused.offset()), (&kind, 5));
+    assert_eq!((output.bytes.len(), output.bytes.capacity()), (0, 0));
+}
+
+/// The growth arithmetic with a 32-bit target's numbers (a buffer holds at most `i32::MAX`
+/// bytes) and no limit (`u32::MAX`): doubling from 1 GiB would ask for 2^31 bytes, one past what
+/// a buffer can hold, so the target stops at `i32::MAX`. A `needed` past `i32::MAX` is kept, for
+/// the reservation to refuse as the test above shows.
+#[test]
+fn growth_with_no_limit_on_a_32_bit_target_stops_at_what_a_buffer_can_hold() {
+    let most = usize::try_from(i32::MAX).unwrap();
+    let no_limit = usize::try_from(u32::MAX).unwrap();
+    let gib = 1_usize << 30;
+
+    assert_eq!(grown(gib, gib + 1, no_limit, most), most);
+    assert_eq!(grown(gib, most + 1, no_limit, most), most + 1);
+    // Unchanged below the bound: doubling, the first request, and the caller's limit.
+    assert_eq!(grown(gib / 2, gib / 2 + 1, no_limit, most), gib);
+    assert_eq!(grown(0, 1, no_limit, most), 4_096);
+    assert_eq!(grown(4_096, 4_097, 5_000, most), 5_000);
 }

@@ -5,7 +5,11 @@
 //!
 //! - **A preset dictionary is refused** (`FDICT` set), by name: no caller supplies one.
 //! - **Distances are checked twice**: against the bytes decoded so far, and against the window
-//!   the header declares (`CINFO`, 256 to 32 768 bytes), as zlib's own decoder does.
+//!   the header declares (`CINFO`, 256 to 32 768 bytes). The second check is stricter than
+//!   zlib's default decoder, which does not compare a distance with the declared window (only a
+//!   zlib built with `INFLATE_STRICT` does). So a stream whose header declares a smaller window
+//!   than its matches use is refused here with [`InflateErrorKind::DistanceBeyondWindow`],
+//!   although zlib decodes it; `tests/decode.rs` holds one.
 //! - **Incomplete codes**: a literal/length or distance code whose lengths do not fill the code
 //!   space is refused, except a code of exactly one symbol of length 1 (RFC 1951 section 3.2.7
 //!   allows one distance code of one bit; zlib accepts the same shape in either alphabet) and a
@@ -41,6 +45,11 @@ pub const INFLATE_ID: &str = "lumen-zlib-inflate/1";
 /// A stream whose output would pass it is refused with [`InflateErrorKind::OutputLimit`] as soon
 /// as a block declares or decodes the first byte beyond it, and the output's buffer never
 /// requests capacity beyond it.
+///
+/// A limit above what one buffer can hold (`isize::MAX` bytes, so `usize::MAX` as "no limit" on
+/// any target) is not a promise of that much memory: an output the buffer cannot grow to hold,
+/// past `isize::MAX` bytes or past what the allocator grants, is refused with the same
+/// [`InflateErrorKind::OutputLimit`], naming the caller's limit. It is never a panic or an abort.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutputLimit {
     bytes: usize,

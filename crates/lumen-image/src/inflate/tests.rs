@@ -60,12 +60,18 @@ fn adler32_does_not_overflow_from_the_largest_state_with_the_largest_run() {
     assert_eq!(adler32(&bytes), 0xc62e_9b8a);
 }
 
-/// The case above, one byte longer, which a run longer than `NMAX` cannot survive: 5 553 bytes
-/// that leave A = B = 65 520 (256 bytes of 255, a 1 at byte 261 and a 238 at byte 5 473, zeros
-/// elsewhere: 256 * 255 + 239 = 65 519), then 5 553 bytes of 255. Summing 5 553 bytes before a
+/// The case above, one byte longer, which a run of 5 553 cannot survive: 5 553 bytes that leave
+/// A = B = 65 520 (256 bytes of 255, a 1 at byte 261 and a 238 at byte 5 473, zeros elsewhere:
+/// 256 * 255 + 239 = 65 519), then 5 553 bytes of 255. Summing 5 553 bytes before a
 /// reduction would start the second run from that state, and B passes 2^32 at the last byte
 /// (65 520 + 5 553 * 65 520 + 255 * 5 553 * 5 554 / 2 = 4 296 171 735), so the sums must be
 /// reduced within every 5 552 bytes for the checksum to come out right.
+///
+/// This catches a run of exactly 5 553 only. A longer run reduces at other points and misses
+/// this input's worst state: a review simulated every run from 5 554 to 8 213 bytes against the
+/// tests here and all 2 660 passed, 6 000 among them, though 6 000 overflows on worst-case
+/// input. So `adler32.rs` asserts `NMAX`'s inequality at compile time, and every run longer
+/// than 5 552 fails to build.
 ///
 /// Oracle: `CPython` 3.9.6's `zlib.adler32` (zlib 1.2.12) of the same bytes:
 /// `d = bytearray(5553); d[:256] = b"\xff" * 256; d[261] = 1; d[5473] = 238;`
