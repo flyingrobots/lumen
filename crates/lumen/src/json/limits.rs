@@ -6,8 +6,10 @@ use core::fmt;
 /// [`JSON_MAX_DEPTH_CEILING`].
 pub const JSON_DEFAULT_MAX_DEPTH: usize = 128;
 
-/// The default size limit: 16 MiB (`2^24` bytes) of input. A scene file with its meshes inline
-/// would need more; its reader passes its own limit.
+/// The default size limit: 16 MiB (`2^24` bytes) of input. It limits the input, not memory: a
+/// document of this size can take 512 MiB or more to read (see [`JsonLimits`]). A scene file
+/// with its meshes inline would need more input; its reader passes its own limit, which is not a
+/// memory budget either.
 pub const JSON_DEFAULT_MAX_BYTES: usize = 1 << 24;
 
 /// The largest depth limit [`JsonLimits::new`] accepts. The reader itself does not recurse, but
@@ -16,6 +18,17 @@ pub const JSON_DEFAULT_MAX_BYTES: usize = 1 << 24;
 pub const JSON_MAX_DEPTH_CEILING: usize = 1024;
 
 /// The limits of one read: how deep containers may nest and how long the input may be.
+///
+/// Each limit refuses before the work it limits: the input's length is checked before any byte
+/// is read, and a container's depth before anything is stored for it. Neither caps the memory a
+/// read takes. The tree grows with the input, with no cap of its own, and each value costs many
+/// times the bytes that wrote it. Measured in a release build in Lumen's Linux (aarch64)
+/// development container, as the rise in the process's peak resident memory (`VmHWM`) across one
+/// [`parse_json`](crate::parse_json) call with the input already in memory: a 16 MiB
+/// `[0,0,...]` (8 388 607 numbers) raised it by 512 MiB, 32 times the input, and a 16 MiB
+/// `[[],[],...]` by 171 MiB, 11 times. These are lower bounds on what an input within
+/// `max_bytes` can take, not a ceiling, and they depend on the allocator, so `max_bytes` is not
+/// a memory budget.
 ///
 /// # Examples
 ///

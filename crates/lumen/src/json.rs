@@ -20,8 +20,10 @@
 //! - The document is one value with optional white space (space, tab, line feed, carriage
 //!   return) around it; anything after it is refused.
 //! - Limits are parameters ([`JsonLimits`]). A document longer than `max_bytes` is refused
-//!   before it is read, and a container that would nest deeper than `max_depth` is refused
-//!   before anything is stored for it. Depth counts open containers, so `max_depth` 2 admits
+//!   before any byte of it is read, and a container that would nest deeper than `max_depth` is
+//!   refused before anything is stored for it. Neither limit caps memory: the tree grows with
+//!   the input, and a document within `max_bytes` can take many times its size (at least 32
+//!   times, measured; see [`JsonLimits`]). Depth counts open containers, so `max_depth` 2 admits
 //!   `[[]]` and refuses `[[[]]]`; a scalar has depth 0. The reader does not recurse, and the
 //!   depth limit has a ceiling ([`JSON_MAX_DEPTH_CEILING`]) because dropping or comparing a deep
 //!   tree does recurse.

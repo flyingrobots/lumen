@@ -153,6 +153,14 @@ containers, so a depth of 2 admits `[[]]` and refuses `[[[]]]`, and 0 admits a s
 reader does not recurse, but dropping, cloning, printing or comparing a tree does, one stack frame
 per level, so a depth above `JSON_MAX_DEPTH_CEILING` (1 024) is refused with a `JsonLimitError`.
 
+Each limit refuses before the work it limits, but neither caps memory: `max_bytes` caps the
+input's length, and the tree grows with the input. A 16 MiB `[0,0,...]` raised the peak resident
+memory of a release build by 512 MiB, 32 times its size, and a 16 MiB `[[],[],...]` by 171 MiB,
+11 times. Both were measured in Lumen's Linux (aarch64) development container as the rise in the
+process's `VmHWM` across one `parse_json` call with the input already in memory. They are lower
+bounds on what an input within the limit can take, not a ceiling, and they depend on the
+allocator; do not treat `max_bytes` as a memory budget.
+
 A refusal is a `JsonError`: its `kind()` (a `JsonErrorKind`, `#[non_exhaustive]`), a byte
 `offset()` from 0, and a `line()` and `column()` from 1. A line ends at each line feed, so a
 carriage return is a character of its line; a column counts characters, not bytes. An error at
