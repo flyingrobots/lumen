@@ -42,7 +42,8 @@ fn objects_count_toward_depth_like_arrays() {
     assert!(parse_json(br#"{"a":{}}"#, limits).is_ok());
     let error = parse_json(br#"{"a":{"b":{}}}"#, limits).unwrap_err();
     assert_eq!(error.kind(), &JsonErrorKind::TooDeep { limit: 2 });
-    assert_eq!(error.offset(), 11);
+    // Oracle, by hand: `{`0 `"a"`1-3 `:`4 `{`5 `"b"`6-8 `:`9 and the third container's `{` is 10.
+    assert_eq!(error.offset(), 10);
 }
 
 #[test]
@@ -94,10 +95,7 @@ fn a_zero_byte_limit_still_reports_empty_input_as_an_end() {
     let limits = JsonLimits::new(4, 0).unwrap();
     let error = parse_json(b"", limits).unwrap_err();
     assert!(matches!(error.kind(), JsonErrorKind::UnexpectedEnd { .. }));
-    assert!(matches!(
-        parse_json(b"1", limits).unwrap_err().kind(),
-        JsonErrorKind::TooLarge { .. }
-    ));
+    assert!(matches!(parse_json(b"1", limits).unwrap_err().kind(), JsonErrorKind::TooLarge { .. }));
 }
 
 #[test]
@@ -139,18 +137,22 @@ fn every_truncation_of_a_scalar_document_is_refused_or_is_itself_valid() {
 
 #[test]
 fn positions_count_characters_in_columns_and_line_feeds_in_lines() {
-    // Line 2 is `é😀 x`: the stray `x` follows 3 characters (5 bytes... é is 2, 😀 is 4).
+    // Oracle, by hand: line 1 is `["",` and its line feed, bytes 0 to 4. Line 2 is `"é😀" x]`:
+    // `"`5, `é` 6-7, `😀` 8-11, `"`12, a space 13 and the stray `x` at byte 14. Five characters
+    // come before it on its line, so it is column 6.
     let error = parse("[\"\",\n\"é😀\" x]".as_bytes()).unwrap_err();
-    assert_eq!((error.line(), error.column()), (2, 5));
-    assert_eq!(error.offset(), 5 + 1 + 2 + 4 + 1 + 1 - 1 + 0);
+    assert_eq!((error.line(), error.column()), (2, 6));
+    assert_eq!(error.offset(), 14);
 }
 
 #[test]
 fn a_carriage_return_is_a_character_of_its_line() {
     let error = parse(b"[1,\r\n2 3]").unwrap_err();
     assert_eq!((error.line(), error.column()), (2, 3));
+    // Oracle, by hand: `[`, `1`, `,`, the carriage return, `2` and a space come before the stray
+    // `3`: six characters on line 1, so it is column 7.
     let error = parse(b"[1,\r2 3]").unwrap_err();
-    assert_eq!((error.line(), error.column()), (1, 6));
+    assert_eq!((error.line(), error.column()), (1, 7));
 }
 
 #[test]
