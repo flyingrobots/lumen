@@ -184,3 +184,54 @@ fn members_keep_document_order() {
     let keys: Vec<&str> = v.as_object().unwrap().iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(keys, ["b", "a", "c"]);
 }
+
+#[test]
+fn the_size_limit_is_checked_before_the_first_byte_is_read() {
+    // Invalid at byte 0 and one byte too long: the size is reported, so nothing was read.
+    let limits = JsonLimits::new(4, 3).unwrap();
+    let error = parse_json(b"xxxx", limits).unwrap_err();
+    assert_eq!(error.kind(), &JsonErrorKind::TooLarge { length: 4, limit: 3 });
+}
+
+#[test]
+fn a_document_far_past_the_depth_limit_is_refused_at_the_first_bracket_past_it() {
+    // Oracle, by hand: 100 000 opening brackets and the default limit of 128; the 129th bracket
+    // is byte 128, column 129, and nothing after it is read (the input ends unclosed).
+    let error = parse(&vec![b'['; 100_000]).unwrap_err();
+    assert_eq!(error.kind(), &JsonErrorKind::TooDeep { limit: 128 });
+    assert_eq!((error.offset(), error.line(), error.column()), (128, 1, 129));
+}
+
+#[test]
+fn depth_counts_open_containers_not_siblings() {
+    let limits = JsonLimits::new(2, 1000).unwrap();
+    // Oracle, by hand: the outer array is level 1 and each element level 2; four siblings at
+    // level 2 are still two levels.
+    assert!(parse_json(br#"[[1],[2],{"a":1},[]]"#, limits).is_ok());
+}
+
+#[test]
+fn number_tokens_are_kept_as_written() {
+    // Oracle: the source text. None of these is the same token after a round trip through a
+    // float: `-0` and `1.50` lose their form, `1E400` overflows, and 30 digits lose precision.
+    let v = parse(b"[-0, 1.50, 1E400, 123456789012345678901234567890, 0e-0]").unwrap();
+    let tokens: Vec<&str> = v.as_array().unwrap().iter().filter_map(JsonValue::as_number).collect();
+    assert_eq!(tokens, ["-0", "1.50", "1E400", "123456789012345678901234567890", "0e-0"]);
+}
+
+#[test]
+fn a_malformed_number_is_refused_at_the_byte_that_breaks_the_grammar() {
+    // Oracle, by hand from RFC 8259 section 6: the first byte the grammar cannot take.
+    for (doc, offset) in [("[01]", 2), ("[1.]", 3), ("[1e+]", 4), ("[-]", 2), ("[.5]", 1)] {
+        let error = parse(doc.as_bytes()).unwrap_err();
+        assert!(matches!(error.kind(), JsonErrorKind::UnexpectedByte { .. }), "{doc}: {error}");
+        assert_eq!(error.offset(), offset, "{doc}: {error}");
+    }
+}
+
+#[test]
+fn a_duplicate_key_is_refused_at_its_opening_quote() {
+    let error = parse(br#"{"a":1, "a":2}"#).unwrap_err();
+    assert_eq!(error.kind(), &JsonErrorKind::DuplicateKey { key: "a".to_owned() });
+    assert_eq!(error.offset(), 8);
+}
