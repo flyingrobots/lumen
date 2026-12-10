@@ -72,7 +72,7 @@ impl JsonError {
     /// An error of `kind` at byte `offset` of `bytes`, with its line and column worked out.
     pub(super) fn at(bytes: &[u8], offset: usize, kind: JsonErrorKind) -> Self {
         let before = bytes.get(..offset).unwrap_or(bytes);
-        let line = 1 + before.iter().filter(|&&b| b == b'\n').count();
+        let line = before.split(|&b| b == b'\n').count();
         let line_start = before.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
         let column = 1 + before
             .get(line_start..)
