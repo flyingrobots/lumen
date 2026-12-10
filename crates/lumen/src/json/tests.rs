@@ -84,10 +84,23 @@ fn input_exactly_at_the_size_limit_is_read() {
 #[test]
 fn input_one_byte_past_the_size_limit_is_refused_before_being_read() {
     let limits = JsonLimits::new(4, 7).unwrap();
-    // Invalid after byte 7 as well, but the size is what is reported, at the first byte past it.
+    // Invalid after byte 7 as well, but the size is what is reported, at the start of the input.
     let error = parse_json(b"[1,2,3]]", limits).unwrap_err();
     assert_eq!(error.kind(), &JsonErrorKind::TooLarge { length: 8, limit: 7 });
-    assert_eq!((error.offset(), error.line(), error.column()), (7, 1, 8));
+    assert_eq!((error.offset(), error.line(), error.column()), (0, 1, 1));
+}
+
+#[test]
+fn a_too_large_input_is_refused_at_its_start_whatever_its_bytes() {
+    // Oracle: the contract of `TooLarge`, whose position is offset 0, line 1, column 1 for any
+    // input; neither line feeds nor bytes that are not UTF-8 within the limit move it.
+    let limits = JsonLimits::new(4, 3).unwrap();
+    for doc in [&b"\xff\xff\xff\xff\xff"[..], b"\n\n\n\n", b"\"\xc3\xa9\xc3\xa9\""] {
+        let error = parse_json(doc, limits).unwrap_err();
+        let length = doc.len();
+        assert_eq!(error.kind(), &JsonErrorKind::TooLarge { length, limit: 3 }, "{doc:?}");
+        assert_eq!((error.offset(), error.line(), error.column()), (0, 1, 1), "{doc:?}");
+    }
 }
 
 #[test]
