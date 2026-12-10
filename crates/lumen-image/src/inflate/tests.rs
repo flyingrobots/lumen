@@ -60,6 +60,32 @@ fn adler32_does_not_overflow_from_the_largest_state_with_the_largest_run() {
     assert_eq!(adler32(&bytes), 0xc62e_9b8a);
 }
 
+/// The case above, one byte longer, which a run longer than `NMAX` cannot survive: 5 553 bytes
+/// that leave A = B = 65 520 (256 bytes of 255, a 1 at byte 261 and a 238 at byte 5 473, zeros
+/// elsewhere: 256 * 255 + 239 = 65 519), then 5 553 bytes of 255. Summing 5 553 bytes before a
+/// reduction would start the second run from that state, and B passes 2^32 at the last byte
+/// (65 520 + 5 553 * 65 520 + 255 * 5 553 * 5 554 / 2 = 4 296 171 735), so the sums must be
+/// reduced within every 5 552 bytes for the checksum to come out right.
+///
+/// Oracle: `CPython` 3.9.6's `zlib.adler32` (zlib 1.2.12) of the same bytes:
+/// `d = bytearray(5553); d[:256] = b"\xff" * 256; d[261] = 1; d[5473] = 238;`
+/// `hex(zlib.adler32(bytes(d) + b"\xff" * 5553))` gives `'0x62c69c89'`.
+#[test]
+fn adler32_does_not_overflow_from_the_largest_state_one_byte_past_the_run() {
+    let mut bytes = vec![0_u8; 5_553];
+    bytes[..256].fill(255);
+    bytes[261] = 1;
+    bytes[5_473] = 238;
+    assert_eq!(
+        adler32_by_definition(&bytes),
+        0xfff0_fff0,
+        "the first 5 553 bytes leave 65 520 twice"
+    );
+    bytes.extend_from_slice(&[255; 5_553]);
+
+    assert_eq!(adler32(&bytes), 0x62c6_9c89);
+}
+
 #[test]
 fn adler32_agrees_with_its_definition_at_every_length_around_the_run() {
     let bytes: Vec<u8> = (0..11_200_u32).map(|i| u8::try_from(i * 7 % 256).unwrap()).collect();
