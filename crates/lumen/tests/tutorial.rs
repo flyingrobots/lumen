@@ -1,8 +1,8 @@
 //! Size class: medium (spawns the `lumen` process and writes files under `CARGO_TARGET_TMPDIR`).
 //!
 //! The tutorial, `docs/tutorial.md`, run as written: each of its `lumen render` commands, in a
-//! scratch directory of its own. Every exact line the tutorial shows for a command must be what
-//! the command prints, so the page cannot promise a hash the program does not give.
+//! scratch directory of its own. Every message the tutorial shows for a command must be one the
+//! command prints, so the page cannot promise a hash the program does not give.
 
 #![expect(
     clippy::disallowed_methods,
@@ -14,6 +14,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+mod json;
+use json::{messages, parse, Json};
 
 /// The tutorial, as it is in the repository.
 const TUTORIAL: &str = include_str!("../../../docs/tutorial.md");
@@ -31,7 +34,7 @@ impl Scratch {
         Self(dir)
     }
 
-    /// The report of `lumen` run with `args` in this directory.
+    /// The standard output of `lumen` run with `args` in this directory.
     fn lumen(&self, args: &[&str]) -> String {
         let output = Command::new(env!("CARGO_BIN_EXE_lumen"))
             .current_dir(&self.0)
@@ -68,39 +71,61 @@ fn shown_after(command: &str) -> Vec<String> {
     rest[start..start + end].lines().map(str::to_owned).collect()
 }
 
-/// Oracle: the program's own report. Every line the tutorial shows after `command` is a line
-/// `lumen` prints for it (the timing lines, which vary, are not shown). Witness count: the lines
-/// compared.
+/// The members of `shown` that `printed` lacks or holds with another value; empty when every
+/// member the tutorial shows is the program's, value for value.
+fn differences<'a>(shown: &'a Json, printed: &Json) -> Vec<&'a str> {
+    let Json::Object(members) = shown else { panic!("a shown line is an object: {shown:?}") };
+    members
+        .iter()
+        .filter(|(key, value)| printed.get(key) != Some(value))
+        .map(|(key, _)| key.as_str())
+        .collect()
+}
+
+/// Oracle: the program's own messages. Each line the tutorial shows after `command` is a
+/// message, parsed by the tests' own JSON parser, and the program prints a message of the same
+/// `type`, in the same order, holding every member shown with the same value. A line may leave
+/// members out (the tutorial says so; the times and thread counts vary), but no member it shows
+/// may differ. Witness count: the members compared.
 fn the_tutorial_shows_what(command: &str, name: &str) -> usize {
     let args: Vec<&str> = command
         .strip_prefix("cargo run --release -p lumen -- ")
         .expect("a lumen command")
         .split(' ')
         .collect();
-    let report = Scratch::new(name).lumen(&args);
-    let printed: Vec<&str> = report.lines().collect();
-    let shown = shown_after(command);
-    let missing: Vec<&String> =
-        shown.iter().filter(|line| !printed.contains(&line.as_str())).collect();
-    assert!(
-        missing.is_empty(),
-        "{command}: the tutorial shows {missing:?}; lumen printed:\n{report}"
-    );
-    shown.len()
+    let stdout = Scratch::new(name).lumen(&args);
+    let printed = messages(&stdout);
+    let mut rest = printed.iter();
+    let mut compared = 0;
+    for line in shown_after(command) {
+        let shown = parse(&line).unwrap_or_else(|error| panic!("{command}: {error}: {line}"));
+        let kind = shown.str("type");
+        let found = rest.find(|message| message.str("type") == kind);
+        let message = found.unwrap_or_else(|| {
+            panic!("{command}: the tutorial shows a {kind} message out of order:\n{stdout}")
+        });
+        let differ = differences(&shown, message);
+        assert!(
+            differ.is_empty(),
+            "{command}: {kind}: {differ:?} differ; lumen printed:\n{stdout}"
+        );
+        compared += shown.keys().len();
+    }
+    compared
 }
 
 #[test]
 fn the_first_render_prints_what_the_tutorial_shows() {
     let compared =
         the_tutorial_shows_what("cargo run --release -p lumen -- render --out first.png", "first");
-    assert!(compared >= 7, "{compared} lines");
+    assert!(compared >= 20, "{compared} members");
 }
 
 #[test]
 fn the_one_thread_render_prints_what_the_tutorial_shows() {
     let compared =
         the_tutorial_shows_what("cargo run --release -p lumen -- render --threads 1", "one-thread");
-    assert!(compared >= 2, "{compared} lines");
+    assert!(compared >= 6, "{compared} members");
 }
 
 #[test]
@@ -108,5 +133,5 @@ fn the_fixed_point_render_prints_what_the_tutorial_shows() {
     let command =
         "cargo run --release -p lumen -- render --scene fixed-point --out fixed-point.png";
     let compared = the_tutorial_shows_what(command, "fixed-point");
-    assert!(compared >= 3, "{compared} lines");
+    assert!(compared >= 4, "{compared} members");
 }
