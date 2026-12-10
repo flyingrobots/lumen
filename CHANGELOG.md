@@ -68,6 +68,10 @@ part was built.
   a typed, `#[non_exhaustive]` error that carries what it saw and keeps its cause as `source()`.
   `PrimitiveIndex` names a triangle by its position, which breaks ties.
   (flyingrobots/lumen#19, #20, #21.)
+- **`OwnedSceneSpec`**: a scene description that owns its buffers, so a function can build a
+  scene's parts and return them. `OwnedSceneSpec::as_spec` borrows it as a `SceneSpec`, and
+  `Scene::from_owned` builds from it exactly as `Scene::new` does from that borrow: the same
+  checks, errors and content identity. (flyingrobots/lumen#74.)
 - **Provenance and content identity**: `RenderProvenance`, thirteen fields from `scene` to
   `scene-content`, built from the scene; `Scene::content_id`, the SHA-256 of the canonical
   encoding `lumen-scene-content/2` of the scene's input (ADR 0005). Equal provenance means equal
