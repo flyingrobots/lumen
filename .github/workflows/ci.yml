@@ -16,8 +16,34 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Whether this pull request can affect the build (scripts/build-relevant.sh): `false` only
+  # when every changed path is a `.gitignore`, which git reads for untracked files alone and so
+  # cannot reach a checkout of tracked files. Everything below runs unless this job said
+  # `false`: a push to main, a failure here or an empty output all build and test.
+  changes:
+    name: CI / changes
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.relevant.outputs.build }}
+    steps:
+      # Depth 2: the merge commit GitHub tests and its parents; the first parent is the base.
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # shell: bash runs with pipefail, so a failed diff fails the step and everything builds.
+      - name: Can the change affect the build
+        id: relevant
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: git diff --name-only HEAD^1 HEAD | bash scripts/build-relevant.sh | tee -a "$GITHUB_OUTPUT"
+
   check:
     name: fmt, clippy
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -46,8 +72,14 @@ jobs:
   # which includes the golden image hash (crates/lumen/tests/golden/mod.rs, one constant for
   # every leg), in the test profile and in the release profile. The job names are stable: they
   # are the names to make required checks.
+  #
+  # The skip for a change that cannot affect the build is on the steps, not on the job: a
+  # job-level `if` is evaluated before the matrix is applied, so a skipped matrix job reports
+  # once under its unexpanded name and the four required checks would never report.
   determinism:
     name: Determinism / ${{ matrix.name }}
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -66,13 +98,20 @@ jobs:
             os: windows-2025
             host: x86_64-pc-windows-msvc
     steps:
+      - name: Nothing to build
+        if: needs.changes.outputs.build == 'false'
+        shell: bash
+        run: printf '%s\n' "Only .gitignore files changed; they cannot affect the build, so nothing was built or tested."
+
       - name: Checkout
+        if: needs.changes.outputs.build != 'false'
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
       # The leg's name is a claim about the machine: fail if the runner is not that machine.
       - name: Check the host
+        if: needs.changes.outputs.build != 'false'
         shell: bash
         env:
           HOST: ${{ matrix.host }}
@@ -81,9 +120,11 @@ jobs:
           test "$(rustc -vV | sed -n 's/^host: //p')" = "$HOST"
 
       - name: Test
+        if: needs.changes.outputs.build != 'false'
         run: cargo test --locked --workspace
 
       - name: Test (release profile)
+        if: needs.changes.outputs.build != 'false'
         run: cargo test --locked --workspace --release
 
   # The library compiled to WebAssembly and run: wasm32-wasip1 test binaries under Node's
@@ -92,6 +133,8 @@ jobs:
   # captured output is lost with it, so the tests print as they run (--nocapture).
   wasm:
     name: Determinism / WebAssembly (wasm32-wasip1, Node)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-24.04
     env:
       CARGO_TARGET_WASM32_WASIP1_RUNNER: node ${{ github.workspace }}/scripts/wasi-run.mjs

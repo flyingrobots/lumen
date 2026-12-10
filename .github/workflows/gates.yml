@@ -20,6 +20,29 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The same question .github/workflows/ci.yml asks (scripts/build-relevant.sh): `false` only
+  # when every changed path is a `.gitignore`. Only the coverage job consults it; the gates
+  # are cheap and always run.
+  changes:
+    name: Gates / changes
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.relevant.outputs.build }}
+    steps:
+      # Depth 2: the merge commit GitHub tests and its parents; the first parent is the base.
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # shell: bash runs with pipefail, so a failed diff fails the step and coverage runs.
+      - name: Can the change affect the build
+        id: relevant
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: git diff --name-only HEAD^1 HEAD | bash scripts/build-relevant.sh | tee -a "$GITHUB_OUTPUT"
+
   deny:
     name: Gates / cargo-deny
     runs-on: ubuntu-24.04
@@ -97,6 +120,8 @@ jobs:
 
   coverage:
     name: Signal / coverage
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
