@@ -469,7 +469,10 @@ Every determinism claim on this page, in the README, the reference pages and the
 one row here. A row's evidence is the narrowest executable check; test names are written
 `file::test`, files relative to `crates/lumen/` unless they start with `crates/`, `xtask/` or
 `.github/`.
-**Covered** means the named checks run in CI on every pull request. **Not verified** marks what
+**Covered** means the named checks run in CI on every pull request that can affect the build;
+one that changes only `.gitignore` files, which git reads for untracked files alone, builds and
+tests nothing
+([CONTRIBUTING](../CONTRIBUTING.md#a-change-that-cannot-affect-the-build)). **Not verified** marks what
 no check covers; those rows say so wherever the claim is made. The IDs are stable: a new
 requirement gets a new number, and a removed one keeps its number unused.
 

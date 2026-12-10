@@ -124,7 +124,11 @@ part was built.
   `Gates / doc links` and `Signal / coverage`. The WebAssembly job runs the library's unit
   tests, `tests/render.rs`, `library.rs`, `fixed_point/`, `generated.rs`, `smooth.rs` and
   `statistics.rs`, and the canyon's golden test on its own; the tests that start threads or
-  processes run on the native jobs only. (flyingrobots/lumen#23, #25, #163.)
+  processes run on the native jobs only. A pull request that changes only `.gitignore` files
+  builds and tests nothing, since git reads them for untracked files alone, and its required
+  checks still report
+  ([CONTRIBUTING](CONTRIBUTING.md#a-change-that-cannot-affect-the-build)).
+  (flyingrobots/lumen#23, #25, #163; pull request #278.)
 - **Nondeterminism bans** (ADR 0006): `clippy.toml` bans the clock, sleeping, the core count,
   thread spawning, hash maps, every stable item of `std::env`, `fs`, `process` and `net`, floats
   (also as `c_double` and `c_float` of `core::ffi` and `std::os::raw`; the scan also names `f16`
