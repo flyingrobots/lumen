@@ -5,6 +5,8 @@ the maintainer's decision left open were settled on 2026-11-16 by the coordinato
 maintainer delegated decisions: the rule for a new message `type`, the rule for a render's `name` and its file,
 the output directory and when messages are written. Nothing in this record is built yet: the
 command still prints the key-value report described in the [command reference](../reference/cli.md).
+([Clarification, 2026-12-09](#clarification-2026-12-09-standard-output-is-built): standard
+output under `lumen-message/1` is built.)
 
 ## Context
 
@@ -354,3 +356,33 @@ render reports the failure and exits 1.
 | Seconds as decimals, as today | Float formatting in a machine contract; integers are exact. |
 | Hosting the schemas at a public URL now | Needs a domain and a release process. Each schema's `$id` is chosen so this can follow. |
 | Keeping the key-value report beside the JSON | Two formats would both need tests forever, and Lumen has not been released. |
+
+## Clarification, 2026-12-09: standard output is built
+
+flyingrobots/lumen#219 built the output half of this record for the commands that exist:
+`render`, `render --stats`, `stats`, `--help` and `--version` write only `lumen-message/1`
+messages to standard output, and `schemas/lumen-message-1.schema.json` is committed. The
+[command reference](../reference/cli.md#standard-output-lumen-message1) documents every message
+and member as printed; it is the authority where the examples above differ. Nothing else in the
+decision changed. What #219 settled, under "Spelling that is this record's choice":
+
+- `scene_statistics` holds every scene key, as the decision says, so it also carries `scene`,
+  `scene_content` and `integrator`, so that `lumen stats` loses nothing it printed. The spellings
+  are `vertices`, `triangles_smooth`, `triangles_zero_area`, `material_triangles`,
+  `material_albedo`, `light.sun` (`null` without a sun, else an object of `toward` and
+  `irradiance`), `light.sky`, `camera.position`, `camera.look`, `camera.up`,
+  `camera.tan_half_fov`, the `tree` members and the `memory` members, each `NAME_bytes`.
+- `traversal_statistics` names a counter's maximum `COUNTER_max` beside the counter, in the
+  kind's object, with `peak_stack` last.
+- A `png.path` that is not valid Unicode is written in its lossy form. The `lossy` flag is the
+  error record's (#220), and `result` has none.
+- The schema sets no `$id`. The record leaves it to be "chosen so that hosting can follow", and
+  no URL is chosen yet; #222, which embeds the schemas, is where one is needed.
+- The schema uses a subset of JSON Schema 2020-12 (`type`, `const`, `enum`, `properties`,
+  `required`, `additionalProperties`, `items`, `minItems`, `maxItems`, `minimum`, `maximum`,
+  `minLength`, `maxLength`, `allOf`, `if`, `then`, `$ref` to `$defs`), and dispatches on `type`
+  with `allOf` of `if`/`then`. The tests' validator applies exactly that subset and refuses a
+  schema with any other keyword.
+
+Standard error is unchanged until #220: a failure is still one line of text, followed by the
+usage text for a refused argument.

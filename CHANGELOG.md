@@ -20,11 +20,15 @@ part was built.
   scene (`--scene reference|fixed-point`), renders it at `--width` by `--height` (each
   `1..=32768`, at most `2^27` pixels; default 320 by 180) with `--samples` (a power of two from 1
   to 1024, default 4) and `--seed` (`0..=4294967295`, default 0) on `--threads` (`1..=256`,
-  default what the system reports) taking bands of `--band-rows` rows (default 1), prints a
-  report (the render's provenance, the threads and band height, the rays, the image hash, the
-  file and the wall-clock times) and, with `--out`, writes the PNG; `--stats` adds the scene, ray
-  and run statistics. `lumen stats` prints a scene's statistics without rendering; `--help` and
-  `--version` (with the Bunny commit). A refused command line or value exits 2 with a message
+  default what the system reports) taking bands of `--band-rows` rows (default 1), prints its
+  messages and, with `--out`, writes the PNG; `--stats` adds the scene, ray, traversal and run
+  statistics. `lumen stats` prints a scene's statistics without rendering; `--help` and
+  `--version` (with the Bunny commit). Standard output is JSON Lines: every line is one object
+  under `lumen-message/1` (`schemas/lumen-message-1.schema.json`, ADR 0015), of type
+  `provenance`, `result`, `timings`, `scene_statistics`, `ray_statistics`,
+  `traversal_statistics`, `run_statistics`, `help` or `version`; numbers are integers and times
+  are integer microseconds, information only; the tests check every line against the schema
+  with a JSON parser and validator of their own (flyingrobots/lumen#219). A refused command line or value exits 2 with a message
   (and the usage text, except for a size); anything that fails after that exits 1. Arguments
   are read as OS strings; every option also takes `--option=value`; a separate value that reads
   as an option is refused; leading zeros are decimal. `--out` is checked before the render and
@@ -167,7 +171,8 @@ part was built.
   Nothing is built yet: the diffuse integrators are still Lumen's. (flyingrobots/lumen#275.)
 - **The command's interface, decided** ([ADR 0015](docs/adr/0015-command-interface.md)): a job
   file in, an output directory, versioned JSON Lines on standard output and on standard error, and
-  published JSON Schemas; the key-value report is to be retired. Nothing is built yet.
+  published JSON Schemas; the key-value report is retired. JSON Lines on standard output under
+  `lumen-message/1` is built; the error records, job files and `lumen schema` are not yet.
   (flyingrobots/lumen#218; built by #219 to #222.)
 - **Documentation**: the README as a short router, opening with a rendered picture of the reference
   scene and showing Fixed Point and the canyon beside the command and image hash of each (three

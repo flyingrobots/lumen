@@ -2,7 +2,10 @@
 
 Status: accepted (flyingrobots/lumen#29); what the measurements show stated (see
 [Clarification, 2026-11-14](#clarification-2026-11-14-what-the-cost-measurements-show)). The scene,
-ray, run and traversal statistics, `lumen stats` and `render --stats` are built.
+ray, run and traversal statistics, `lumen stats` and `render --stats` are built. Their output
+format, `key value` lines and "No JSON" below, is superseded by
+[ADR 0015](0015-command-interface.md) (2026-12-09, flyingrobots/lumen#219): the same counts are
+printed as `lumen-message/1` messages, and a mean as its total and its count.
 
 ## Context
 

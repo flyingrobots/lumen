@@ -9,8 +9,8 @@
     clippy::disallowed_methods,
     clippy::disallowed_types,
     clippy::disallowed_macros,
-    reason = "std-fs, std-process, std-env, float-type: runs the command in a scratch directory and \
-              reads its files and timing lines; a test outside the deterministic core"
+    reason = "std-fs, std-process, std-env: runs the command in a scratch directory and reads its \
+              files; a test outside the deterministic core"
 )]
 
 use std::ops::Deref;
@@ -21,10 +21,12 @@ use std::time::{Duration, Instant};
 use lumen::{render_reference, write_png, BuiltinScene, RenderSettings};
 
 mod golden;
+mod json;
 use golden::{
     GOLDEN_96X54_4SPP, GOLDEN_CANYON_96X54_4SPP, GOLDEN_CANYON_CONTENT,
     GOLDEN_FIXED_POINT_96X54_4SPP, GOLDEN_FIXED_POINT_CONTENT, GOLDEN_REFERENCE_CONTENT,
 };
+use json::{messages, one, types, Json};
 
 fn text(bytes: &[u8]) -> String {
     String::from_utf8(bytes.to_vec()).expect("utf-8")
@@ -56,8 +58,10 @@ impl Scratch {
         command
     }
 
+    /// Runs the command with `args`. Whatever it wrote to standard output is checked line by
+    /// line against `lumen-message/1` ([`messages`]), so every run of every test checks it.
     fn lumen(&self, args: &[&str]) -> Output {
-        self.command().args(args).output().expect("lumen runs")
+        checked(self.command().args(args).output().expect("lumen runs"))
     }
 
     fn is_empty(&self) -> bool {
@@ -83,12 +87,16 @@ fn path_str(path: &Path) -> &str {
     path.to_str().expect("utf-8 path")
 }
 
-/// The value of the line `key value...` in the command's output.
-fn field<'a>(stdout: &'a str, key: &str) -> &'a str {
-    stdout
-        .lines()
-        .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
-        .unwrap_or_else(|| panic!("no {key} line in {stdout:?}"))
+/// `output`, once its standard output has been checked by [`messages`].
+fn checked(output: Output) -> Output {
+    messages(&text(&output.stdout));
+    output
+}
+
+/// The messages of a run that succeeded, parsed and checked.
+fn succeeded(output: &Output) -> Vec<Json> {
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    messages(&text(&output.stdout))
 }
 
 fn assert_refused(output: &Output, code: i32, message: &str) {
@@ -99,7 +107,7 @@ fn assert_refused(output: &Output, code: i32, message: &str) {
     assert!(output.stdout.is_empty());
 }
 
-/// The arguments of a small render, the report's fields and the file it writes.
+/// The arguments of a small render and the file it writes.
 fn small_render<'a>(out: &'a str, extra: &[&'a str]) -> Vec<&'a str> {
     let mut args =
         vec!["render", "--width", "40", "--height", "24", "--samples", "2", "--seed", "5"];
@@ -108,35 +116,51 @@ fn small_render<'a>(out: &'a str, extra: &[&'a str]) -> Vec<&'a str> {
     args
 }
 
+/// A render prints `provenance`, `result` and `timings`, in that order and nothing else.
 #[test]
-fn the_report_names_the_scene_the_settings_and_the_work() {
+fn a_render_prints_its_provenance_result_and_timings() {
     let dir = Scratch::new("report");
     let out = dir.file("a.png");
-    let output = dir.lumen(&small_render(path_str(&out), &[]));
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let stdout = text(&output.stdout);
-    assert_eq!(field(&stdout, "scene"), "lumen-reference-scene/4");
-    assert_eq!(field(&stdout, "integrator"), "lumen-diffuse-path/1");
-    assert_eq!(field(&stdout, "shading"), "bunny-diffuse-shading/1");
-    assert_eq!(field(&stdout, "sampler"), "bunny-sobol-owen/1");
-    assert_eq!(field(&stdout, "tone"), "bunny-tone-srgb/1");
-    assert_eq!(field(&stdout, "encoding"), "bunny-rgba8-opaque/1");
-    assert_eq!(field(&stdout, "bunny"), lumen::BUNNY_REV);
-    assert_eq!(field(&stdout, "size"), "40x24");
-    assert_eq!(field(&stdout, "samples"), "2");
-    assert_eq!(field(&stdout, "seed"), "5");
-    assert_eq!(field(&stdout, "bounces"), "1");
-    assert_eq!(field(&stdout, "pixels"), "960");
-    assert_eq!(field(&stdout, "band-rows"), "1");
-    // As many workers as asked for, but never more than the 24 one-row bands.
-    let asked: u32 = field(&stdout, "threads-asked").parse().expect("a count");
-    assert_eq!(field(&stdout, "threads").parse::<u32>(), Ok(asked.min(24)));
+    let printed = succeeded(&dir.lumen(&small_render(path_str(&out), &[])));
+    assert_eq!(types(&printed), ["provenance", "result", "timings"]);
 }
 
 #[test]
-fn the_report_times_every_stage() {
+fn the_provenance_names_the_scene_the_settings_and_the_work() {
+    let dir = Scratch::new("provenance");
+    let out = dir.file("a.png");
+    let printed = succeeded(&dir.lumen(&small_render(path_str(&out), &[])));
+    let provenance = one(&printed, "provenance");
+    assert_eq!(provenance.str("scene"), "lumen-reference-scene/4");
+    assert_eq!(provenance.str("integrator"), "lumen-diffuse-path/1");
+    assert_eq!(provenance.str("shading"), "bunny-diffuse-shading/1");
+    assert_eq!(provenance.str("sampler"), "bunny-sobol-owen/1");
+    assert_eq!(provenance.str("tone"), "bunny-tone-srgb/1");
+    assert_eq!(provenance.str("encoding"), "bunny-rgba8-opaque/1");
+    assert_eq!(provenance.str("bunny"), lumen::BUNNY_REV);
+    assert_eq!((provenance.int("width"), provenance.int("height")), (40, 24));
+    assert_eq!(provenance.int("samples"), 2);
+    assert_eq!(provenance.int("seed"), 5);
+    assert_eq!(provenance.int("bounces"), 1);
+    assert_eq!(provenance.int("pixels"), 960);
+    let result = one(&printed, "result");
+    assert_eq!((result.int("width"), result.int("height")), (40, 24));
+    assert_eq!(result.int("band_rows"), 1);
+    // As many workers as asked for, but never more than the 24 one-row bands.
+    let asked = result.int("threads_asked");
+    assert_eq!(result.int("threads"), asked.min(24));
+}
+
+/// Oracle: this test's own clock, read around the run, and the sum of the parts. The four parts
+/// are consecutive spans of one clock that add up to the total exactly, and each is rounded down
+/// to a whole microsecond, losing less than 1 us; so their sum is at most `total_us` and, being
+/// an integer above `total_us - 4`, at least `total_us - 3`. The total cannot exceed the run's
+/// wall time seen from outside.
+#[test]
+fn the_timings_cover_every_stage_in_microseconds() {
     let dir = Scratch::new("timings");
     let out = dir.file("a.png");
+    let started = Instant::now();
     let output = dir.lumen(&[
         "render",
         "--width",
@@ -148,13 +172,14 @@ fn the_report_times_every_stage() {
         "--out",
         path_str(&out),
     ]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let stdout = text(&output.stdout);
-    for timing in ["scene", "render", "hash", "png", "total"] {
-        let line = field(&stdout, &format!("{timing}-seconds"));
-        let seconds: f64 = line.split(' ').next().expect("value").parse().expect("number");
-        assert!(seconds >= 0.0, "{timing}: {line}");
-    }
+    let printed = succeeded(&output);
+    let outside = started.elapsed().as_micros();
+    let timings = one(&printed, "timings");
+    let parts: i128 =
+        ["scene_us", "render_us", "hash_us", "png_us"].map(|p| timings.int(p)).iter().sum();
+    let total = timings.int("total_us");
+    assert!(parts <= total && total - parts <= 3, "{timings:?}");
+    assert!(u128::try_from(total).expect("non-negative") <= outside, "{total} > {outside}");
 }
 
 #[test]
@@ -169,25 +194,25 @@ fn two_processes_write_the_same_file_and_print_the_same_hash() {
         })
         .into();
     assert_eq!(std::fs::read(&a).expect("a"), std::fs::read(&b).expect("b"));
-    assert_eq!(field(&outputs[0], "image"), field(&outputs[1], "image"));
-    assert_eq!(field(&outputs[0], "rays"), field(&outputs[1], "rays"));
+    let results: Vec<Vec<Json>> = outputs.iter().map(|stdout| messages(stdout)).collect();
+    let (first, second) = (one(&results[0], "result"), one(&results[1], "result"));
+    assert_eq!(first.at("image"), second.at("image"));
+    assert_eq!(first.at("rays"), second.at("rays"));
 }
 
 #[test]
 fn the_printed_hash_ray_count_and_file_are_the_librarys() {
     let dir = Scratch::new("library-agrees");
     let out = dir.file("a.png");
-    let output = dir.lumen(&small_render(path_str(&out), &[]));
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let stdout = text(&output.stdout);
+    let printed = succeeded(&dir.lumen(&small_render(path_str(&out), &[])));
+    let result = one(&printed, "result");
     let render =
         render_reference(40, 24, RenderSettings::new(2, 5).expect("valid")).expect("renders");
-    assert_eq!(field(&stdout, "image"), render.image.hash());
+    assert_eq!(result.str("image"), render.image.hash());
     let r = render.rays;
-    assert_eq!(
-        field(&stdout, "rays"),
-        format!("{} (closest {}, shadow {})", r.total(), r.closest, r.shadow)
-    );
+    assert_eq!(result.int("rays.total"), i128::from(r.total()));
+    assert_eq!(result.int("rays.closest"), i128::from(r.closest));
+    assert_eq!(result.int("rays.shadow"), i128::from(r.shadow));
     let mut expected = Vec::new();
     write_png(&mut expected, &render.image).expect("writes to memory");
     assert_eq!(std::fs::read(&out).expect("the file"), expected);
@@ -197,16 +222,19 @@ fn the_printed_hash_ray_count_and_file_are_the_librarys() {
 fn help_prints_the_usage() {
     let dir = Scratch::new("help");
     let help = dir.lumen(&["--help"]);
-    assert!(help.status.success());
-    assert!(text(&help.stdout).starts_with("usage: lumen render"));
+    let printed = succeeded(&help);
+    assert_eq!(types(&printed), ["help"]);
+    assert!(printed[0].str("usage").starts_with("usage: lumen render"));
 }
 
 #[test]
 fn version_prints_the_package_version() {
     let dir = Scratch::new("version");
     let version = dir.lumen(&["--version"]);
-    assert!(version.status.success());
-    assert!(text(&version.stdout).starts_with(&format!("lumen {}", env!("CARGO_PKG_VERSION"))));
+    let printed = succeeded(&version);
+    assert_eq!(types(&printed), ["version"]);
+    assert_eq!(printed[0].str("lumen"), env!("CARGO_PKG_VERSION"));
+    assert_eq!(printed[0].str("bunny"), lumen::BUNNY_REV);
 }
 
 /// Each refusal exits with code 2 and its message, prints no panic and no report, and leaves
@@ -264,9 +292,9 @@ fn bad_sizes_are_refused_before_anything_is_written() {
     }
 }
 
-/// The report's lines that do not depend on the clock.
-fn stable_lines(stdout: &str) -> Vec<&str> {
-    stdout.lines().filter(|line| !line.contains("information only")).collect()
+/// The messages that do not depend on the clock: every one but `timings`.
+fn stable_messages(stdout: &[u8]) -> Vec<Json> {
+    messages(&text(stdout)).into_iter().filter(|m| m.str("type") != "timings").collect()
 }
 
 /// A value that reads as an option is refused for every option that takes a value, writes
@@ -292,8 +320,7 @@ fn an_option_looking_value_is_refused_unless_written_with_an_equals_sign() {
     let refused = dir.lumen(&["render", "--out", "--width"]);
     assert!(text(&refused.stderr).contains("write --out=--width"), "{}", text(&refused.stderr));
     let output = dir.lumen(&["render", "--width=8", "--height=4", "--samples=1", "--out=--width"]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    assert_eq!(field(&text(&output.stdout), "png").split(' ').next(), Some("--width"));
+    assert_eq!(one(&succeeded(&output), "result").str("png.path"), "--width");
     assert!(dir.file("--width").is_file());
     // A negative number is a value, so a number option refuses it as a number.
     assert_refused(&dir.lumen(&["render", "--height", "-3"]), 2, "--height needs a whole number");
@@ -334,24 +361,55 @@ fn leading_zeros_mean_the_same_number_for_every_numeric_option() {
         "003",
     ]);
     assert!(plain.status.success() && zeros.status.success());
-    let (plain, zeros) = (text(&plain.stdout), text(&zeros.stdout));
-    assert_eq!(stable_lines(&plain), stable_lines(&zeros));
-    assert_eq!(field(&zeros, "size"), "24x16");
+    let (plain, zeros) = (stable_messages(&plain.stdout), stable_messages(&zeros.stdout));
+    assert_eq!(plain, zeros);
+    let provenance = one(&zeros, "provenance");
+    assert_eq!((provenance.int("width"), provenance.int("height")), (24, 16));
+    assert_eq!((provenance.int("samples"), provenance.int("seed")), (2, 7));
+    let result = one(&zeros, "result");
+    assert_eq!((result.int("threads_asked"), result.int("band_rows")), (2, 3));
     // The padded zero is still zero, and a padded refused value is refused.
     assert_refused(&dir.lumen(&["render", "--threads", "000"]), 2, "threads must be at least 1");
     assert_refused(&dir.lumen(&["render", "--samples", "0003"]), 2, "must be a power of two");
 }
 
-/// The report's byte count is what the file holds.
+/// The byte count in `result` is what the file holds, and the path is the one given.
 #[test]
 fn the_reported_byte_count_is_the_files_length() {
     let dir = Scratch::new("byte-count");
     let out = dir.file("a.png");
-    let output = dir.lumen(&small_render(path_str(&out), &[]));
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let png = field(&text(&output.stdout), "png").to_owned();
+    let printed = succeeded(&dir.lumen(&small_render(path_str(&out), &[])));
+    let png = one(&printed, "result").at("png");
     let length = std::fs::metadata(&out).expect("the file").len();
-    assert_eq!(png, format!("{} ({length} bytes)", out.display()));
+    assert_eq!(png.str("path"), path_str(&out));
+    assert_eq!(png.int("bytes"), i128::from(length));
+}
+
+/// Oracle: the path given, read back by the tests' own JSON parser, which shares no code with
+/// the command's writer. A file name with a quote, a backslash, a tab, U+0001 and non-ASCII
+/// letters comes back as itself, so each was escaped or written as RFC 8259 requires. Unix
+/// only: Windows refuses quotes and control characters in a file name.
+#[cfg(unix)]
+#[test]
+fn an_output_path_with_quotes_control_characters_and_non_ascii_round_trips() {
+    let dir = Scratch::new("escaped-path");
+    let out = dir.file("a \"quoted\" \\ tab\t ctrl\u{1} é 日本 \u{1f600}.png");
+    let output = dir.lumen(&["render", "--width", "4", "--height", "3", "--out", path_str(&out)]);
+    let printed = succeeded(&output);
+    assert_eq!(one(&printed, "result").str("png.path"), path_str(&out));
+    assert!(out.is_file(), "{}", out.display());
+}
+
+/// The same for the characters every platform allows in a file name: non-ASCII letters, from
+/// two bytes to four in UTF-8.
+#[test]
+fn an_output_path_with_non_ascii_round_trips() {
+    let dir = Scratch::new("non-ascii-path");
+    let out = dir.file("é ß 日本 \u{1f600}.png");
+    let output = dir.lumen(&["render", "--width", "4", "--height", "3", "--out", path_str(&out)]);
+    let printed = succeeded(&output);
+    assert_eq!(one(&printed, "result").str("png.path"), path_str(&out));
+    assert!(out.is_file(), "{}", out.display());
 }
 
 #[test]
@@ -395,7 +453,7 @@ fn lumen_that_must_refuse_quickly(dir: &Scratch, extra: &[&str]) -> Output {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    child.wait_with_output().expect("output")
+    checked(child.wait_with_output().expect("output"))
 }
 
 /// An unwritable destination is refused before the render starts (the render here would take
@@ -464,32 +522,40 @@ mod non_unicode {
     #[test]
     fn a_non_unicode_number_is_refused_with_a_usage_error() {
         let dir = Scratch::new("non-unicode-number");
-        let output = dir
-            .command()
-            .args([OsStr::new("render"), OsStr::new("--samples"), non_unicode_name()])
-            .args([OsStr::new("--out"), dir.file("x.png").as_os_str()])
-            .output()
-            .expect("lumen runs");
+        let output = checked(
+            dir.command()
+                .args([OsStr::new("render"), OsStr::new("--samples"), non_unicode_name()])
+                .args([OsStr::new("--out"), dir.file("x.png").as_os_str()])
+                .output()
+                .expect("lumen runs"),
+        );
         assert_refused(&output, 2, "--samples needs a whole number, not the non-Unicode");
         assert!(dir.is_empty());
     }
 
+    /// Renders a small image to `out`, with the standard output checked by [`messages`].
     fn render_to(dir: &Scratch, out: &Path) -> Output {
-        dir.command()
-            .args([OsStr::new("render"), OsStr::new("--width"), OsStr::new("4")])
-            .args([OsStr::new("--height"), OsStr::new("3"), OsStr::new("--out"), out.as_os_str()])
-            .output()
-            .expect("lumen runs")
+        checked(
+            dir.command()
+                .args([OsStr::new("render"), OsStr::new("--width"), OsStr::new("4")])
+                .args([OsStr::new("--height"), OsStr::new("3")])
+                .args([OsStr::new("--out"), out.as_os_str()])
+                .output()
+                .expect("lumen runs"),
+        )
     }
 
-    /// Linux file names are bytes, so a non-Unicode output path is written with its bytes kept.
+    /// Linux file names are bytes, so a non-Unicode output path is written with its bytes kept;
+    /// the `result` message, which is JSON and so Unicode, names it in its lossy form.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_non_unicode_output_path_is_written_with_its_bytes_kept() {
         let dir = Scratch::new("non-unicode-path");
         let out = dir.file("x").with_file_name(non_unicode_name());
         let output = render_to(&dir, &out);
-        assert!(output.status.success(), "{}", text(&output.stderr));
+        let printed = succeeded(&output);
+        let lossy = out.to_string_lossy();
+        assert_eq!(one(&printed, "result").str("png.path"), lossy);
         let written = std::fs::read(&out).expect("the file exists under its non-Unicode name");
         let image = render_reference(4, 3, RenderSettings::new(4, 0).expect("valid"))
             .expect("renders")
@@ -514,16 +580,15 @@ mod non_unicode {
 }
 
 #[test]
-fn without_out_no_file_is_written_and_png_is_none() {
+fn without_out_no_file_is_written_and_png_is_null() {
     let dir = Scratch::new("no-out");
     let output = dir.lumen(&["render", "--width", "8", "--height", "4", "--samples", "1"]);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    assert_eq!(field(&text(&output.stdout), "png"), "none");
+    assert_eq!(one(&succeeded(&output), "result").at("png"), &Json::Null);
     assert!(dir.is_empty(), "a file was written");
 }
 
 #[test]
-fn the_report_names_the_threads_and_the_band_asked_for() {
+fn the_result_names_the_threads_and_the_band_asked_for() {
     let dir = Scratch::new("threads-report");
     for (threads, rows) in [("1", "32"), ("3", "5"), ("8", "1"), ("2", "7")] {
         let output = dir.lumen(&[
@@ -539,11 +604,12 @@ fn the_report_names_the_threads_and_the_band_asked_for() {
             "--band-rows",
             rows,
         ]);
-        assert!(output.status.success(), "{}", text(&output.stderr));
-        let stdout = text(&output.stdout);
-        assert_eq!(field(&stdout, "threads-asked"), threads);
-        assert_eq!(field(&stdout, "threads"), threads);
-        assert_eq!(field(&stdout, "band-rows"), rows);
+        let printed = succeeded(&output);
+        let result = one(&printed, "result");
+        let number = |text: &str| text.parse::<i128>().expect("a count");
+        assert_eq!(result.int("threads_asked"), number(threads));
+        assert_eq!(result.int("threads"), number(threads));
+        assert_eq!(result.int("band_rows"), number(rows));
     }
 }
 
@@ -568,9 +634,9 @@ fn the_hash_and_ray_count_are_the_same_at_every_thread_count_and_band_height() {
             "--band-rows",
             rows,
         ]);
-        assert!(output.status.success(), "{}", text(&output.stderr));
-        let stdout = text(&output.stdout);
-        seen.push((field(&stdout, "image").to_owned(), field(&stdout, "rays").to_owned()));
+        let printed = succeeded(&output);
+        let result = one(&printed, "result");
+        seen.push((result.str("image").to_owned(), result.at("rays").clone()));
     }
     let render =
         render_reference(40, 24, RenderSettings::new(2, 5).expect("valid")).expect("renders");
@@ -578,12 +644,10 @@ fn the_hash_and_ray_count_are_the_same_at_every_thread_count_and_band_height() {
     assert!(seen.iter().all(|(_, rays)| *rays == seen[0].1), "{seen:?}");
 }
 
-fn render_scene(dir: &Scratch, size: [&str; 2], extra: &[&str]) -> String {
+fn render_scene(dir: &Scratch, size: [&str; 2], extra: &[&str]) -> Vec<Json> {
     let mut args = vec!["render", "--width", size[0], "--height", size[1], "--samples", "4"];
     args.extend_from_slice(extra);
-    let output = dir.lumen(&args);
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    text(&output.stdout)
+    succeeded(&dir.lumen(&args))
 }
 
 /// `--scene` names the scene: the reported identity is that scene's.
@@ -591,12 +655,12 @@ fn render_scene(dir: &Scratch, size: [&str; 2], extra: &[&str]) -> String {
 fn each_scene_reports_its_own_identity() {
     let dir = Scratch::new("scene-identity");
     for scene in BuiltinScene::ALL {
-        let stdout = render_scene(&dir, ["8", "4"], &["--scene", scene.name()]);
-        assert_eq!(field(&stdout, "scene"), scene.id());
+        let printed = render_scene(&dir, ["8", "4"], &["--scene", scene.name()]);
+        assert_eq!(one(&printed, "provenance").str("scene"), scene.id());
     }
 }
 
-/// The `scene-content` line (the last provenance line, after `bounces`) is the scene's golden
+/// The provenance's `scene_content` (its last member, after `bounces`) is the scene's golden
 /// content identity, and the image is the one the library's golden hash records for it (96 by
 /// 54 pixels, 4 samples, seed 0).
 #[test]
@@ -608,21 +672,23 @@ fn each_scene_renders_its_golden_image() {
         BuiltinScene::Canyon => (GOLDEN_CANYON_96X54_4SPP, GOLDEN_CANYON_CONTENT),
     };
     for scene in BuiltinScene::ALL {
-        let stdout = render_scene(&dir, ["96", "54"], &["--scene", scene.name()]);
+        let printed = render_scene(&dir, ["96", "54"], &["--scene", scene.name()]);
         let (image, content) = golden(scene);
-        assert_eq!(field(&stdout, "image"), image, "{}", scene.name());
-        let after_bounces = stdout.lines().skip_while(|line| *line != "bounces 1").nth(1);
-        assert_eq!(after_bounces, Some(format!("scene-content {content}").as_str()));
+        assert_eq!(one(&printed, "result").str("image"), image, "{}", scene.name());
+        let provenance = one(&printed, "provenance");
+        assert_eq!(provenance.keys().last(), Some(&"scene_content"));
+        assert_eq!(provenance.str("scene_content"), content, "{}", scene.name());
     }
 }
 
 #[test]
 fn without_scene_the_reference_scene_is_rendered() {
     let dir = Scratch::new("default-scene");
-    let stdout = render_scene(&dir, ["96", "54"], &[]);
-    assert_eq!(field(&stdout, "scene"), BuiltinScene::Reference.id());
-    assert_eq!(field(&stdout, "scene-content"), GOLDEN_REFERENCE_CONTENT);
-    assert_eq!(field(&stdout, "image"), GOLDEN_96X54_4SPP);
+    let printed = render_scene(&dir, ["96", "54"], &[]);
+    let provenance = one(&printed, "provenance");
+    assert_eq!(provenance.str("scene"), BuiltinScene::Reference.id());
+    assert_eq!(provenance.str("scene_content"), GOLDEN_REFERENCE_CONTENT);
+    assert_eq!(one(&printed, "result").str("image"), GOLDEN_96X54_4SPP);
 }
 
 #[test]
@@ -640,142 +706,116 @@ fn an_unknown_scene_is_a_usage_error_listing_the_scenes() {
 #[test]
 fn help_lists_the_scenes() {
     let dir = Scratch::new("help-scenes");
-    let help = text(&dir.lumen(&["--help"]).stdout);
+    let printed = succeeded(&dir.lumen(&["--help"]));
+    let help = one(&printed, "help").str("usage");
     for scene in BuiltinScene::ALL {
         assert!(help.contains(scene.name()), "{}", scene.name());
     }
 }
 
-/// Oracle: `lumen stats` against the library. The header is the scene's name and golden content
-/// identity; every other line is `key value...` with a key used once; the counts are those of
+/// The golden content identity of `scene`.
+fn golden_content(scene: BuiltinScene) -> &'static str {
+    match scene {
+        BuiltinScene::Reference => GOLDEN_REFERENCE_CONTENT,
+        BuiltinScene::FixedPoint => GOLDEN_FIXED_POINT_CONTENT,
+        BuiltinScene::Canyon => GOLDEN_CANYON_CONTENT,
+    }
+}
+
+/// Oracle: `lumen stats` against the library. It prints one `scene_statistics` message and
+/// nothing else, naming the scene and its golden content identity; the counts are those of
 /// `Scene::statistics`; the command writes no file.
 #[test]
 fn stats_prints_the_scenes_statistics_without_rendering() {
     let dir = Scratch::new("stats");
     for scene in BuiltinScene::ALL {
-        let output = dir.lumen(&["stats", "--scene", scene.name()]);
-        assert!(output.status.success(), "{}", text(&output.stderr));
-        let stdout = text(&output.stdout);
-        let content = match scene {
-            BuiltinScene::Reference => GOLDEN_REFERENCE_CONTENT,
-            BuiltinScene::FixedPoint => GOLDEN_FIXED_POINT_CONTENT,
-            BuiltinScene::Canyon => GOLDEN_CANYON_CONTENT,
-        };
-        let header = format!("scene {}\nscene-content {content}\nintegrator ", scene.id());
-        assert!(stdout.starts_with(&header), "{stdout}");
-        let keys: Vec<&str> =
-            stdout.lines().map(|line| line.split_once(' ').expect("key value").0).collect();
-        let unique: std::collections::BTreeSet<&str> = keys.iter().copied().collect();
-        assert_eq!(unique.len(), keys.len(), "a key repeats in {stdout}");
+        let printed = succeeded(&dir.lumen(&["stats", "--scene", scene.name()]));
+        assert_eq!(types(&printed), ["scene_statistics"], "{}", scene.name());
+        let message = &printed[0];
+        assert_eq!(message.str("scene"), scene.id());
+        assert_eq!(message.str("scene_content"), golden_content(scene));
         let stats = scene.build().expect("builds").statistics().expect("counts");
-        assert_eq!(field(&stdout, "scene.triangles"), stats.triangles.to_string());
-        assert_eq!(field(&stdout, "tree.nodes"), stats.tree.nodes.to_string());
-        let total = format!("{} (information only: this build's type sizes)", stats.memory.total());
-        assert_eq!(field(&stdout, "memory.total-bytes"), total);
-        assert!(!stdout.contains("image ") && !stdout.contains("seconds"), "{stdout}");
+        assert_eq!(message.int("triangles"), count(stats.triangles));
+        assert_eq!(message.int("tree.nodes"), count(stats.tree.nodes));
+        assert_eq!(message.int("memory.total_bytes"), count(stats.memory.total()));
         assert!(dir.is_empty());
     }
 }
 
-/// Oracle: the report without `--stats`, from the same command line, and the library. With
-/// `--stats` the output is the plain report (timing values aside), then the scene block that
-/// `lumen stats` prints, then the ray lines, whose counts are the library's.
+/// A library count as the parsed message holds it.
+fn count(n: impl TryInto<i128>) -> i128 {
+    n.try_into().unwrap_or_else(|_| panic!("a count fits an i128"))
+}
+
+/// The messages of `render --stats`, in order: the render's three, then the four statistics.
+const RENDER_STATS_TYPES: [&str; 7] = [
+    "provenance",
+    "result",
+    "timings",
+    "scene_statistics",
+    "ray_statistics",
+    "traversal_statistics",
+    "run_statistics",
+];
+
+/// Oracle: the same command line without `--stats`, `lumen stats`, and the library. With
+/// `--stats` the render's own messages are unchanged (timings aside), the scene message is the
+/// one `lumen stats` prints, and the ray counts are the library's.
 #[test]
-fn render_stats_appends_the_statistics_after_the_unchanged_report() {
+fn render_stats_adds_the_statistics_after_the_unchanged_render_messages() {
     let dir = Scratch::new("render-stats");
     let args = ["render", "--width", "12", "--height", "6", "--samples", "2", "--threads", "2"];
-    let plain = text(&dir.lumen(&args).stdout);
+    let plain = stable_messages(&dir.lumen(&args).stdout);
     let output = dir.lumen(&[&args[..], &["--stats"]].concat());
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let with = text(&output.stdout);
-    // A timing line keeps its key; its value is a wall-clock reading.
-    let untimed = |report: &str| -> Vec<String> {
-        let mask = |line: &str| match line.split_once(' ') {
-            Some((key, rest))
-                if key.ends_with("seconds")
-                    || key.contains("per-") && rest.contains("information only") =>
-            {
-                key.to_owned()
-            }
-            _ => line.to_owned(),
-        };
-        report.lines().map(mask).collect()
-    };
-    let (plain, with) = (untimed(&plain), untimed(&with));
-    assert_eq!(with[..plain.len()], plain[..], "the report itself is unchanged");
-    let stats = text(&dir.lumen(&["stats"]).stdout);
-    let scene_block: Vec<&str> = stats.lines().skip(3).collect();
-    let after = &with[plain.len()..];
-    assert_eq!(after[..scene_block.len()], scene_block[..]);
-    let rays = after[scene_block.len()..].join("\n");
-    assert!(rays.starts_with("rays.camera 144\n"), "{rays}");
+    assert_eq!(types(&succeeded(&output)), RENDER_STATS_TYPES);
+    let with = stable_messages(&output.stdout);
+    assert_eq!(with[..plain.len()], plain[..], "the render's own messages are unchanged");
+    let stats = succeeded(&dir.lumen(&["stats"]));
+    assert_eq!(one(&with, "scene_statistics"), &stats[0]);
+    let rays = one(&with, "ray_statistics");
+    assert_eq!(rays.int("camera"), 144);
     let scene = lumen::reference_scene().expect("builds");
     let settings = RenderSettings::new(2, 0).expect("settings");
     let size = lumen::ImageSize::new(12, 6).expect("size");
     let render = lumen::render(&scene, size, settings).expect("renders");
-    assert!(rays.contains(&format!("\nrays.total {}\n", render.rays.total())), "{rays}");
-    let max = format!("\nrays.per-pixel-max {}\n", render.statistics.max_pixel_rays);
-    assert!(rays.contains(&max), "{rays}");
+    assert_eq!(rays.int("total"), count(render.rays.total()));
+    assert_eq!(rays.int("per_pixel_max"), count(render.statistics.max_pixel_rays));
 }
 
-/// Oracle: the schedule asked for. `render --stats` ends with the band height, the band count,
-/// one record per worker, each labelled information only, whose rows sum to the image height.
+/// Oracle: the schedule asked for. `render --stats` ends with `run_statistics`: the band height,
+/// the band count, and one record per worker, whose rows sum to the image height.
 #[test]
 fn render_stats_ends_with_what_each_worker_did() {
     let dir = Scratch::new("render-stats-run");
     let args = ["render", "--width", "8", "--height", "7", "--samples", "1", "--threads", "3"];
-    let output = dir.lumen(&[&args[..], &["--band-rows", "2", "--stats"]].concat());
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let stdout = text(&output.stdout);
-    assert_eq!(field(&stdout, "run.band-rows"), "2");
-    assert_eq!(field(&stdout, "run.bands"), "4");
-    assert_eq!(field(&stdout, "run.workers"), "3");
-    let note = " (information only: differs from run to run)";
-    let rows: u32 = (0..3)
-        .map(|n| field(&stdout, &format!("run.worker.{n}.rows")))
-        .map(|value| value.strip_suffix(note).expect("labelled").parse::<u32>().expect("a count"))
-        .sum();
-    assert_eq!(rows, 7);
-    assert!(stdout.lines().last().is_some_and(|line| line.starts_with("run.worker.2.rays ")));
+    let printed = succeeded(&dir.lumen(&[&args[..], &["--band-rows", "2", "--stats"]].concat()));
+    assert_eq!(types(&printed).last(), Some(&"run_statistics"));
+    let run = one(&printed, "run_statistics");
+    assert_eq!((run.int("band_rows"), run.int("bands")), (2, 4));
+    let workers = run.array("workers");
+    assert_eq!(workers.len(), 3);
+    assert_eq!(workers.iter().map(|worker| worker.int("rows")).sum::<i128>(), 7);
 }
 
 /// Oracle: the library's counting render of the same scene, size and settings. `render --stats`
-/// prints the traversal lines after the ray lines and before the run lines: per kind, each
-/// counter's total, mean and most, and the deepest stack, equal to the library's counts.
+/// prints `traversal_statistics` after `ray_statistics` and before `run_statistics`: per kind,
+/// each counter's total and most, and the deepest stack, equal to the library's counts.
 #[test]
 fn render_stats_prints_the_traversal_work_of_each_kind_of_ray() {
     let dir = Scratch::new("render-stats-traversal");
     let args = ["render", "--width", "12", "--height", "6", "--samples", "2", "--threads", "2"];
-    let output = dir.lumen(&[&args[..], &["--stats"]].concat());
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    let stdout = text(&output.stdout);
+    let printed = succeeded(&dir.lumen(&[&args[..], &["--stats"]].concat()));
+    assert_eq!(types(&printed), RENDER_STATS_TYPES);
     let scene = lumen::reference_scene().expect("builds");
-    let (size, settings) =
-        (lumen::ImageSize::new(12, 6).expect("size"), RenderSettings::new(2, 0).expect("settings"));
+    let size = lumen::ImageSize::new(12, 6).expect("size");
+    let settings = RenderSettings::new(2, 0).expect("settings");
     let schedule = lumen::Schedule::single();
-    let (render, _, work) =
+    let (_, _, work) =
         lumen::render_traced_with_traversal(&scene, &scene, size, settings, schedule)
             .expect("renders");
-    let camera = work.camera.total;
-    assert_eq!(field(&stdout, "traversal.camera.box-tests"), camera.box_tests.to_string());
-    assert_eq!(
-        field(&stdout, "traversal.camera.box-tests-max"),
-        work.camera.most.box_tests.to_string()
-    );
-    let shadow = work.shadow.total.primitive_tests;
-    assert_eq!(field(&stdout, "traversal.shadow.primitive-tests"), shadow.to_string());
-    assert_eq!(
-        field(&stdout, "traversal.bounce.peak-stack"),
-        work.bounce.total.peak_stack.to_string()
-    );
-    let rays = render.statistics.outcomes.camera();
-    let hundredths =
-        (u128::from(camera.box_tests) * 200 + u128::from(rays)) / (2 * u128::from(rays));
-    let mean = format!("{}.{:02}", hundredths / 100, hundredths % 100);
-    assert_eq!(field(&stdout, "traversal.camera.box-tests-mean"), mean);
-    let keys: Vec<&str> = stdout.lines().filter_map(|l| l.split(' ').next()).collect();
-    let position = |key: &str| keys.iter().position(|k| *k == key).expect(key);
-    assert!(position("rays.per-pixel-mean") < position("traversal.camera.box-tests"));
-    assert!(position("traversal.shadow.peak-stack") < position("run.band-rows"));
-    assert_eq!(keys.iter().filter(|k| k.starts_with("traversal.")).count(), 3 * 19);
+    let traversal = one(&printed, "traversal_statistics");
+    assert_eq!(traversal.int("camera.box_tests"), count(work.camera.total.box_tests));
+    assert_eq!(traversal.int("camera.box_tests_max"), count(work.camera.most.box_tests));
+    assert_eq!(traversal.int("shadow.primitive_tests"), count(work.shadow.total.primitive_tests));
+    assert_eq!(traversal.int("bounce.peak_stack"), count(work.bounce.total.peak_stack));
 }
