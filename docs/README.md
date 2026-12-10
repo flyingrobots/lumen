@@ -53,6 +53,7 @@ sections, never rewrites.
 | [0012](adr/0012-image-decoding.md) | Image decoding lives in a dependency-free `lumen-image` crate | accepted |
 | [0015](adr/0015-command-interface.md) | The command's interface: job files in, JSON Lines out, published schemas | accepted (recorded 2026-11-15) |
 | [0016](adr/0016-graphics-in-bunny.md) | All graphics in Bunny, the integrators included | accepted (2026-11-17) |
+| [0017](adr/0017-materials-and-path-depth.md) | Materials and path depth: five materials, `lumen-path/1` to a fixed depth, and the sampler pairs each bounce consumes | accepted (2026-11-15; refined 2026-12-10) |
 
 ## Measurement records
 

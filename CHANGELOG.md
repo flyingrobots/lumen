@@ -161,6 +161,12 @@ part was built.
   `4k-fixed-point`, `canyon`, `4k-canyon`, `test`, `nondeterminism`, `clippy-bans`,
   `doc-links`, `help`) over the container runner. (flyingrobots/lumen#17, #23, #25, #40, #104,
   #115.)
+- **Materials and path depth, decided** ([ADR 0017](docs/adr/0017-materials-and-path-depth.md)):
+  diffuse, mirror, GGX rough conductor, smooth dielectric and a map-driven metal-roughness
+  material; `lumen-path/1`, implemented by Bunny, follows a path to `--bounces` (default 4, at most
+  16) with no Russian roulette, and draws bounce `d`'s direction from sampler pair `2d - 1` and its
+  choice from pair `2d`. `lumen-diffuse-path/1` and `lumen-smooth-diffuse-path/1` and their images
+  are unchanged. Nothing is built yet. (flyingrobots/lumen#185.)
 - **All graphics in Bunny, decided** ([ADR 0016](docs/adr/0016-graphics-in-bunny.md)): Bunny
   defines reusable graphics evaluation, integrators included; Lumen supplies inputs, selects
   contracts, schedules work and records results. Debug views and image decoding stay in Lumen.
