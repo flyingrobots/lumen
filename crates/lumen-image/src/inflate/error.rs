@@ -162,21 +162,27 @@ impl fmt::Display for InflateErrorKind {
             Self::HeaderCheck { cmf, flg } => {
                 write!(f, "header check failed: {cmf:#04x} {flg:#04x} is not a multiple of 31")
             }
-            Self::CompressionMethod { method } => write!(f, "compression method {method} is not deflate"),
+            Self::CompressionMethod { method } => {
+                write!(f, "compression method {method} is not deflate")
+            }
             Self::WindowSize { cinfo } => write!(f, "window size field {cinfo} is over 7"),
             Self::PresetDictionary => f.write_str("a preset dictionary is not supported"),
             Self::ReservedBlockType => f.write_str("reserved block type 3"),
             Self::StoredLengthMismatch { len, nlen } => {
                 write!(f, "stored block length {len} does not match its complement {nlen}")
             }
-            Self::TooManyCodes { alphabet, count } => write!(f, "{count} {alphabet} codes declared"),
+            Self::TooManyCodes { alphabet, count } => {
+                write!(f, "{count} {alphabet} codes declared")
+            }
             Self::OverSubscribedCode { alphabet } => write!(f, "over-subscribed {alphabet} code"),
             Self::IncompleteCode { alphabet } => write!(f, "incomplete {alphabet} code"),
             Self::RepeatWithoutLength => f.write_str("code length repeat with no previous length"),
             Self::CodeLengthsOverrun => f.write_str("code lengths run past the declared codes"),
             Self::MissingEndOfBlock => f.write_str("the end-of-block symbol has no code"),
             Self::UnusedCode { alphabet } => write!(f, "unused {alphabet} code"),
-            Self::InvalidSymbol { alphabet, symbol } => write!(f, "invalid {alphabet} symbol {symbol}"),
+            Self::InvalidSymbol { alphabet, symbol } => {
+                write!(f, "invalid {alphabet} symbol {symbol}")
+            }
             Self::DistanceTooFar { distance, available } => {
                 write!(f, "distance {distance} reaches before the output's {available} bytes")
             }
@@ -188,7 +194,9 @@ impl fmt::Display for InflateErrorKind {
                 write!(f, "adler-32 {stored:#010x} does not match the output's {computed:#010x}")
             }
             Self::TrailingBytes { count } => write!(f, "{count} bytes after the trailer"),
-            Self::OutputLimit { limit } => write!(f, "the output passes its limit of {limit} bytes"),
+            Self::OutputLimit { limit } => {
+                write!(f, "the output passes its limit of {limit} bytes")
+            }
         }
     }
 }

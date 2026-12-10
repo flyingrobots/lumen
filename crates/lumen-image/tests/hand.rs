@@ -17,7 +17,7 @@ const ROOM: OutputLimit = OutputLimit::new(1 << 20);
 /// Asserts that `stream` is refused with `kind` at `offset`.
 fn refused(stream: &[u8], kind: InflateErrorKind, offset: usize) {
     let error = inflate_zlib(stream, ROOM).unwrap_err();
-    assert_eq!((error.kind(), error.offset()), (&kind, offset), "{error}");
+    assert_eq!((error.kind().clone(), error.offset()), (kind, offset), "{error}");
 }
 
 /// The code-length code the dynamic streams below use, chosen to be complete: symbols 0 to 12
@@ -97,7 +97,7 @@ fn a_hand_assembled_fixed_block_decodes() {
 ///
 /// 101 bits; packed, `05 c0 81 00 00 00 00 00 90 56 ff 13 10`. Adler-32("aa") = 0x012500c3 (A
 /// = 195, B = 98 + 195 = 293 = 0x125). The stream was checked to decompress to "aa" with
-/// CPython's zlib.
+/// `CPython`'s zlib.
 #[test]
 fn a_hand_assembled_dynamic_block_with_one_distance_code_decodes() {
     let stream = [
@@ -163,7 +163,7 @@ fn a_stored_block_of_the_largest_length_decodes() {
 
 #[test]
 fn literal_length_codes_are_accepted_up_to_286_and_refused_at_287() {
-    let mut literals = lengths::<286>(&[(97, 1), (256, 1)]);
+    let literals = lengths::<286>(&[(97, 1), (256, 1)]);
     let mut w = Writer::deflate();
     dynamic(&mut w, true, &literals, &[0]);
     w.code(0, 1).code(1, 1);
@@ -173,7 +173,6 @@ fn literal_length_codes_are_accepted_up_to_286_and_refused_at_287() {
     w.block(true, 2).value(30, 5).value(0, 5).value(15, 4);
     let kind = InflateErrorKind::TooManyCodes { alphabet: Alphabet::LiteralLength, count: 287 };
     refused(&w.finish(), kind, w.last_byte());
-    literals[0] = 0;
 }
 
 #[test]
@@ -255,7 +254,11 @@ fn the_unused_half_of_a_one_symbol_distance_code_is_refused() {
     let mut w = Writer::deflate();
     dynamic(&mut w, true, &lengths::<258>(&[(97, 2), (256, 2), (257, 1)]), &[1]);
     w.code(0b10, 2).code(0, 1).code(1, 1);
-    refused(&w.finish(), InflateErrorKind::UnusedCode { alphabet: Alphabet::Distance }, w.last_byte());
+    refused(
+        &w.finish(),
+        InflateErrorKind::UnusedCode { alphabet: Alphabet::Distance },
+        w.last_byte(),
+    );
 }
 
 #[test]
@@ -263,7 +266,11 @@ fn a_match_in_a_block_with_no_distance_code_is_refused() {
     let mut w = Writer::deflate();
     dynamic(&mut w, true, &lengths::<258>(&[(97, 2), (256, 2), (257, 1)]), &[0]);
     w.code(0b10, 2).code(0, 1);
-    refused(&w.finish(), InflateErrorKind::UnusedCode { alphabet: Alphabet::Distance }, w.last_byte());
+    refused(
+        &w.finish(),
+        InflateErrorKind::UnusedCode { alphabet: Alphabet::Distance },
+        w.last_byte(),
+    );
 }
 
 #[test]

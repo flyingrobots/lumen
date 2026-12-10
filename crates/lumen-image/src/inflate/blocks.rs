@@ -19,11 +19,14 @@ const DISTANCE_BASE: [u16; 30] = [
     1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
     2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
 ];
-const DISTANCE_EXTRA: [u8; 30] =
-    [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+const DISTANCE_EXTRA: [u8; 30] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+];
 
 /// The order in which a dynamic block lists the code-length code's lengths (section 3.2.7).
-const CODE_LENGTH_ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const CODE_LENGTH_ORDER: [usize; 19] =
+    [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 /// The end-of-block symbol.
 const END_OF_BLOCK: u16 = 256;
@@ -42,7 +45,12 @@ pub(super) fn inflate(input: &mut BitReader<'_>, output: &mut Output) -> Result<
                 let (literals, distances) = dynamic(input)?;
                 codes(input, output, &literals, &distances)?;
             }
-            _ => return Err(InflateError::new(InflateErrorKind::ReservedBlockType, input.last_offset())),
+            _ => {
+                return Err(InflateError::new(
+                    InflateErrorKind::ReservedBlockType,
+                    input.last_offset(),
+                ))
+            }
         }
         if last {
             return Ok(());
@@ -71,7 +79,10 @@ fn fixed() -> (Huffman, Huffman) {
     let mut lengths = [8_u8; 288];
     lengths[144..256].fill(9);
     lengths[256..280].fill(7);
-    (Huffman::canonical(Alphabet::LiteralLength, &lengths), Huffman::canonical(Alphabet::Distance, &[5; 32]))
+    (
+        Huffman::canonical(Alphabet::LiteralLength, &lengths),
+        Huffman::canonical(Alphabet::Distance, &[5; 32]),
+    )
 }
 
 /// A dynamic block's header (section 3.2.7): the counts, the code-length code, then the
@@ -95,7 +106,8 @@ fn dynamic(input: &mut BitReader<'_>) -> Result<(Huffman, Huffman), InflateError
         code_lengths[symbol] = u8::try_from(input.bits(3)?).unwrap_or(0);
     }
     let code_lengths = build(input, Alphabet::CodeLength, &code_lengths)?;
-    let (literal_count, total) = (literal_count as usize, (literal_count + distance_count) as usize);
+    let (literal_count, total) =
+        (literal_count as usize, (literal_count + distance_count) as usize);
     let mut lengths = [0_u8; 286 + 30];
     let mut filled = 0;
     while filled < total {
@@ -104,7 +116,10 @@ fn dynamic(input: &mut BitReader<'_>) -> Result<(Huffman, Huffman), InflateError
             0..=15 => (u8::try_from(symbol).unwrap_or(0), 1),
             16 => {
                 let previous = filled.checked_sub(1).and_then(|i| lengths.get(i)).copied();
-                let previous = previous.ok_or(InflateError::new(InflateErrorKind::RepeatWithoutLength, input.last_offset()))?;
+                let previous = previous.ok_or(InflateError::new(
+                    InflateErrorKind::RepeatWithoutLength,
+                    input.last_offset(),
+                ))?;
                 (previous, 3 + input.bits(2)?)
             }
             17 => (0, 3 + input.bits(3)?),
@@ -112,7 +127,8 @@ fn dynamic(input: &mut BitReader<'_>) -> Result<(Huffman, Huffman), InflateError
         };
         let end = filled + repeat as usize;
         let run = lengths.get_mut(filled..end).filter(|_| end <= total);
-        run.ok_or(InflateError::new(InflateErrorKind::CodeLengthsOverrun, input.last_offset()))?.fill(value);
+        run.ok_or(InflateError::new(InflateErrorKind::CodeLengthsOverrun, input.last_offset()))?
+            .fill(value);
         filled = end;
     }
     if lengths[usize::from(END_OF_BLOCK)] == 0 {
@@ -124,7 +140,11 @@ fn dynamic(input: &mut BitReader<'_>) -> Result<(Huffman, Huffman), InflateError
 }
 
 /// The code of `lengths` in `alphabet`, or the error for its fault at the current offset.
-fn build(input: &BitReader<'_>, alphabet: Alphabet, lengths: &[u8]) -> Result<Huffman, InflateError> {
+fn build(
+    input: &BitReader<'_>,
+    alphabet: Alphabet,
+    lengths: &[u8],
+) -> Result<Huffman, InflateError> {
     Huffman::new(alphabet, lengths).map_err(|fault| {
         let kind = match fault {
             CodeFault::OverSubscribed => InflateErrorKind::OverSubscribedCode { alphabet },
@@ -135,23 +155,33 @@ fn build(input: &BitReader<'_>, alphabet: Alphabet, lengths: &[u8]) -> Result<Hu
 }
 
 /// A Huffman-coded block's symbols (section 3.2.5), to its end-of-block symbol.
-fn codes(input: &mut BitReader<'_>, output: &mut Output, literals: &Huffman, distances: &Huffman) -> Result<(), InflateError> {
+fn codes(
+    input: &mut BitReader<'_>,
+    output: &mut Output,
+    literals: &Huffman,
+    distances: &Huffman,
+) -> Result<(), InflateError> {
+    let invalid = |input: &BitReader<'_>, alphabet, symbol| {
+        InflateError::new(InflateErrorKind::InvalidSymbol { alphabet, symbol }, input.last_offset())
+    };
     loop {
         let symbol = literals.decode(input)?;
-        let invalid = |alphabet, symbol| InflateError::new(InflateErrorKind::InvalidSymbol { alphabet, symbol }, input.last_offset());
         match symbol {
             0..=255 => output.literal(u8::try_from(symbol).unwrap_or(0), input.last_offset())?,
             END_OF_BLOCK => return Ok(()),
             _ => {
                 let index = usize::from(symbol - 257);
-                let (Some(&base), Some(&extra)) = (LENGTH_BASE.get(index), LENGTH_EXTRA.get(index)) else {
-                    return Err(invalid(Alphabet::LiteralLength, symbol));
+                let (Some(&base), Some(&extra)) = (LENGTH_BASE.get(index), LENGTH_EXTRA.get(index))
+                else {
+                    return Err(invalid(input, Alphabet::LiteralLength, symbol));
                 };
                 let length = usize::from(base) + input.bits(u32::from(extra))? as usize;
                 let symbol = distances.decode(input)?;
                 let index = usize::from(symbol);
-                let (Some(&base), Some(&extra)) = (DISTANCE_BASE.get(index), DISTANCE_EXTRA.get(index)) else {
-                    return Err(invalid(Alphabet::Distance, symbol));
+                let (Some(&base), Some(&extra)) =
+                    (DISTANCE_BASE.get(index), DISTANCE_EXTRA.get(index))
+                else {
+                    return Err(invalid(input, Alphabet::Distance, symbol));
                 };
                 let distance = usize::from(base) + input.bits(u32::from(extra))? as usize;
                 output.copy_match(distance, length, input.last_offset())?;

@@ -89,10 +89,7 @@ pub fn inflate_zlib(stream: &[u8], limit: OutputLimit) -> Result<Vec<u8>, Inflat
 /// # Panics
 ///
 /// Does not panic.
-pub fn inflate_zlib_chunks(
-    chunks: &[&[u8]],
-    limit: OutputLimit,
-) -> Result<Vec<u8>, InflateError> {
+pub fn inflate_zlib_chunks(chunks: &[&[u8]], limit: OutputLimit) -> Result<Vec<u8>, InflateError> {
     let mut input = BitReader::new(chunks);
     let window = header(&mut input)?;
     let mut output = Output::new(limit.bytes, window);

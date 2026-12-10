@@ -53,7 +53,8 @@ impl Huffman {
 
     /// The canonical code of `lengths`, unchecked: for the fixed codes, which are complete.
     pub(super) fn canonical(alphabet: Alphabet, lengths: &[u8]) -> Self {
-        let mut code = Self { alphabet, counts: [0; MAX_BITS + 1], symbols: [0; MAX_SYMBOLS], longest: 0 };
+        let mut code =
+            Self { alphabet, counts: [0; MAX_BITS + 1], symbols: [0; MAX_SYMBOLS], longest: 0 };
         for &length in lengths.iter().filter(|&&l| l != 0) {
             if let Some(count) = code.counts.get_mut(usize::from(length)) {
                 *count += 1;
