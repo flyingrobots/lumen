@@ -230,6 +230,20 @@ fn a_malformed_number_is_refused_at_the_byte_that_breaks_the_grammar() {
 }
 
 #[test]
+fn every_control_byte_unescaped_in_a_string_is_refused_and_a_space_is_not() {
+    // Oracle: RFC 8259 section 7, `unescaped = %x20-21 / %x23-5B / %x5D-10FFFF`, so each byte
+    // 0x00 to 0x1F must be escaped and 0x20 need not be. The document is `"`, the byte and `"`;
+    // the byte is offset 1, line 1, column 2 (a line feed ends its line only after it).
+    for byte in 0x00..=0x1F_u8 {
+        let error = parse(&[b'"', byte, b'"']).expect_err(&format!("byte 0x{byte:02X} accepted"));
+        assert_eq!(error.kind(), &JsonErrorKind::ControlCharacter { byte }, "byte 0x{byte:02X}");
+        let position = (error.offset(), error.line(), error.column());
+        assert_eq!(position, (1, 1, 2), "byte 0x{byte:02X}");
+    }
+    assert_eq!(parse(b"\" \""), Ok(JsonValue::String(" ".to_owned())));
+}
+
+#[test]
 fn a_duplicate_key_is_refused_at_its_opening_quote() {
     let error = parse(br#"{"a":1, "a":2}"#).unwrap_err();
     assert_eq!(error.kind(), &JsonErrorKind::DuplicateKey { key: "a".to_owned() });
