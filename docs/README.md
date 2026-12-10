@@ -16,7 +16,8 @@ Every page, by what you want to do. The [README](../README.md) is the short vers
 - [The built-in scenes](reference/scenes.md): the three scenes object by object, with their tests.
 - The `lumen-image` crate: its rustdoc (`cargo doc --no-deps -p lumen-image --open`) is the API
   reference for the zlib decoder; the [corpus README](../crates/lumen-image/tests/corpus/README.md)
-  records the streams it is tested against.
+  records the streams it is tested against. The rules of `lumen-jpeg-decode/1` are in the
+  [explanation](explanation.md#image-decoding).
 
 ## Understand
 

@@ -281,8 +281,9 @@ around the padding boundaries.
 
 Lumen will read texture maps and other images, so it needs PNG and JPEG decoders, and
 [ADR 0012](adr/0012-image-decoding.md) puts them in their own crate, `crates/lumen-image`, with no
-dependency and no float. The first part is built: a zlib decoder (flyingrobots/lumen#195), which
-PNG's image data needs. JPEG and PNG themselves are later tasks.
+dependency and no float. Two parts are built: a zlib decoder (flyingrobots/lumen#195), which
+PNG's image data needs, and the pixel arithmetic of the baseline JPEG decoder
+(flyingrobots/lumen#197). The JPEG marker parser and entropy decoder, and PNG, are later tasks.
 
 **zlib decoder: hand-written** (`crates/lumen-image/src/inflate.rs`, `inflate/`). `inflate_zlib`
 decompresses a zlib stream (RFC 1950 framing around RFC 1951 deflate blocks: stored,
@@ -317,6 +318,33 @@ byte corruption of the short streams; every single-bit flip of them; and streams
 bit from the RFCs for each refusal, at the offset the RFC's bit order puts it. Unit tests check
 Adler-32 against published values and at its overflow bound, and the canonical code of RFC 1951's
 own example.
+
+**JPEG arithmetic: hand-written, by stated rules** (`crates/lumen-image/src/jpeg.rs`, `jpeg/`).
+The JPEG standard fixes the coefficients a file holds but not the pixels: it allows a tolerance
+in the inverse DCT and leaves chroma upsampling to the decoder. Decoded pixels are what the image
+hash names, so `JPEG_DECODE_ID` (`lumen-jpeg-decode/1`) fixes three rules, all in integers, and
+the module documentation of `jpeg.rs` writes them out:
+
+- **Inverse DCT**: the Loeffler-Ligtenberg-Moschytz factorisation with 13-bit constants (libjpeg's
+  "islow"), columns then rows, rounded by `(w + 2^10) >> 11` and `(w + 2^17) >> 18`, every
+  intermediate in 64 bits so no input overflows; a sample is the result plus 128, clamped.
+- **Chroma upsampling**: the triangle filter for 4:2:2 and 4:2:0, weighting the nearer chroma
+  sample 3 to 1 in each direction, with the rounding biases libjpeg uses (1 and 2 across for
+  4:2:2; 8 and 7 for 4:2:0) and the edge sample standing in for a missing neighbour. 4:4:4 is
+  copied.
+- **Colour**: JFIF's YCbCr to RGB in 16-bit fixed point (91881, 22554, 46802, 116130), rounded by
+  adding a half and shifting, clamped.
+
+These are the rules libjpeg-turbo documents for its default decode, so its `djpeg` can serve as
+the reference decoder when the full decoder lands. Changing any rule makes a new identity.
+
+How it is tested (unit tests beside each module, since nothing outside the crate reaches them
+yet): the inverse DCT passes IEEE 1180-1990's accuracy test (six runs of 10 000 blocks with the
+standard's generator; peak, mean-square and mean errors per position and overall) against a
+reference DCT pair computed exactly, in sums of `2 cos(k pi/16)` with integer coefficients, so
+that ties round exactly and no float is needed; upsampling and colour against values derived by
+hand, and colour also against JFIF's equations evaluated exactly for every chroma pair at six
+lumas (within one).
 
 ## Determinism
 
@@ -497,3 +525,5 @@ requirement gets a new number, and a removed one keeps its number unused.
 | R-INFL-1 | A zlib stream decodes to the bytes its encoder was given, for each block type, whole or split into chunks anywhere | `crates/lumen-image/tests/decode.rs::every_corpus_stream_decodes_to_its_encoders_input`, `::every_corpus_stream_decodes_the_same_in_chunks_of_any_fixed_size`, `::a_short_stream_decodes_the_same_split_at_every_byte_with_empty_chunks_between`; `crates/lumen-image/tests/hand.rs::a_hand_assembled_fixed_block_decodes`, `::a_hand_assembled_dynamic_block_with_one_distance_code_decodes`; on every `Determinism /` platform but WebAssembly, both profiles | the 22-stream corpus ([README](../crates/lumen-image/tests/corpus/README.md)); two streams built bit by bit | byte equality with the encoder's input (CPython's zlib, or a bit writer checked with `zlib.decompress`) | covered |
 | R-INFL-2 | A damaged stream is refused with a typed error and its byte offset, never a panic | `crates/lumen-image/tests/robustness.rs::every_truncation_of_a_short_stream_is_refused_as_truncated_at_its_length`, `::truncations_across_every_long_stream_are_refused_as_truncated_at_their_length`, `::every_single_byte_corruption_of_a_header_is_refused_or_changes_only_the_level`, `::every_single_bit_flip_of_a_short_stream_is_refused_or_decodes_within_the_limit`, `::every_single_bit_flip_of_a_trailer_is_an_adler32_mismatch_at_the_last_byte`; one test per `InflateErrorKind` in `crates/lumen-image/tests/hand.rs` | every prefix of six short streams; all 510 one-byte header changes each; every bit flip | `Truncated` at the prefix length; RFC 1950 section 2.2's verdict on the header; the offset of the byte holding the faulting bit | covered; a header corruption that RFC 1950 still accepts (another `FLEVEL`) decodes to the original bytes, as it must, since such headers are what zlib writes |
 | R-INFL-3 | A stream whose output would pass the caller's limit is refused before the output allocates past it | `crates/lumen-image/tests/decode.rs::every_corpus_stream_is_refused_under_a_limit_one_byte_short`, `::a_decoded_corpus_stream_holds_no_capacity_beyond_its_limit`; `crates/lumen-image/src/inflate/output/tests.rs::the_output_never_holds_capacity_beyond_its_limit_while_filling_to_it`, `::a_match_refused_at_the_limit_requests_no_capacity`, `::a_stored_block_refused_at_the_limit_requests_no_capacity_and_reads_no_data`; `crates/lumen-image/tests/hand.rs::a_stored_block_beyond_the_limit_is_refused_before_its_data_is_read` | the corpus at limits of its length, one more and one less; limits around the first request and its doublings | `OutputLimit` refused; the buffer's capacity never above the limit | covered |
+| R-JPEG-1 | The inverse DCT of `lumen-jpeg-decode/1` meets IEEE 1180-1990's accuracy bounds | `crates/lumen-image/src/jpeg/idct/tests.rs::ieee1180_range_256_255_positive` and its five siblings (ranges 256/255, 5/5, 300/300, each also negated), `::an_all_zero_block_gives_all_zero_samples`; the oracle's checks `::the_exact_basis_is_orthogonal`, `::the_fast_reference_rounds_as_the_exact_sums_do`; on every `Determinism /` platform, both profiles | 10 000 blocks per run from IEEE 1180's generator | an exact reference DCT pair (sums of `2 cos(k pi/16)` with integer coefficients), rounded as the standard rounds | covered |
+| R-JPEG-2 | Chroma upsampling and colour conversion follow the rules `lumen-jpeg-decode/1` states | `crates/lumen-image/src/jpeg/upsample/tests.rs` (one test per rule: the 3-to-1 weights, both rounding alternations, edge replication, 4:4:4 copied); `crates/lumen-image/src/jpeg/color/tests.rs::every_chroma_pair_is_within_one_of_jfifs_exact_equations` and the hand-derived conversions | hand-worked planes; every chroma pair at six lumas | the stated rules applied by hand; JFIF 1.02's equations evaluated exactly | covered for the arithmetic; decoding whole files is flyingrobots/lumen#197's remaining work |

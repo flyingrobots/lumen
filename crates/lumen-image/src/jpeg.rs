@@ -11,12 +11,12 @@
 //!   with `(w + 2^10) >> 11`; then rows, rounded with `(w + 2^17) >> 18`; every intermediate in
 //!   64 bits, so no input overflows. A sample is the result plus 128, clamped to 0..=255. The
 //!   transform meets the accuracy bounds of IEEE 1180-1990.
-//! - **Chroma upsampling** (`jpeg/upsample.rs`): the triangle filter. 4:4:4 is copied. 4:2:2 doubles
-//!   each row: a chroma sample `a` with left neighbour `l` and right neighbour `r` becomes
-//!   `(3a + l + 1) >> 2` and `(3a + r + 2) >> 2`. 4:2:0 also doubles the rows: each column first
-//!   becomes `v = 3 * near + far`, with `far` the row above for the upper output row and the row
-//!   below for the lower, then `(3v + v_l + 8) >> 4` and `(3v + v_r + 7) >> 4`. A missing
-//!   neighbour at a plane's edge is the edge sample itself.
+//! - **Chroma upsampling** (`jpeg/upsample.rs`): the triangle filter. 4:4:4 is copied. 4:2:2
+//!   doubles each row: a chroma sample `a` with left neighbour `l` and right neighbour `r`
+//!   becomes `(3a + l + 1) >> 2` and `(3a + r + 2) >> 2`. 4:2:0 also doubles the rows: each
+//!   column first becomes `v = 3 * near + far`, with `far` the row above for the upper output row
+//!   and the row below for the lower, then `(3v + v_l + 8) >> 4` and `(3v + v_r + 7) >> 4`. A
+//!   missing neighbour at a plane's edge is the edge sample itself.
 //! - **Colour** (`jpeg/color.rs`): JFIF's YCbCr to RGB in 16-bit fixed point, with the constants
 //!   91881 (1.402), 22554 (0.34414), 46802 (0.71414) and 116130 (1.772), rounded by adding
 //!   2^15 and shifting right (floor), then clamped to 0..=255.

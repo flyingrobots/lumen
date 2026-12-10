@@ -109,6 +109,12 @@ part was built.
   `lumen-zlib-inflate/1`. Tested against a committed corpus of 22 streams from an independent
   encoder, every truncation and header corruption, and streams built bit by bit for each
   refusal. (flyingrobots/lumen#195.)
+- **JPEG decoding arithmetic, `lumen-jpeg-decode/1`** (`JPEG_DECODE_ID`): the integer rules the
+  baseline JPEG decoder will use where the standard leaves the pixels open: libjpeg's "islow"
+  inverse DCT, the triangle-filter chroma upsampling for 4:2:2 and 4:2:0, and JFIF's YCbCr to RGB
+  in 16-bit fixed point. The inverse DCT meets IEEE 1180-1990's accuracy bounds against an exact
+  reference. Not yet reachable from a file: the marker parser and entropy decoder follow. (Part
+  of flyingrobots/lumen#197.)
 - **Tests**: hand-derived radiance, shadows against exact geometry, every ray and every sample
   against brute force and an independent composition, order independence, counts against
   oracles other than the counting code, golden image hashes and content digests (one value for
@@ -191,9 +197,6 @@ part was built.
   Lumen's own float-free code in a dependency-free `lumen-image` crate, with the supported and
   refused features of each format stated. The crate is built by #195 to #199.
   (flyingrobots/lumen#184.)
-- **`lumen-image`, baseline JPEG** (work in progress): a dependency-free, float-free workspace
-  crate inside the deterministic core, with a baseline JPEG decoder to RGB8 under the identity
-  `lumen-jpeg-decode/1`. (flyingrobots/lumen#197.)
 - **ADR 0011** records that arithmetic for analytic shapes, point lights and the thin lens is
   versioned Bunny contracts, and that Lumen owns the scene model. (flyingrobots/lumen#183.)
 - **Dependencies**: Bunny's `bunny-num`, `bunny-linalg`, `bunny-geom`, `bunny-query`,

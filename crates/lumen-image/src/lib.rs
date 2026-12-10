@@ -7,6 +7,10 @@
 //! number of bytes. [`inflate_zlib_chunks`] does the same for a stream split across several
 //! slices, as a PNG file splits its image data across `IDAT` chunks.
 //!
+//! [`JPEG_DECODE_ID`] names the integer rules the baseline JPEG decoder (flyingrobots/lumen#197)
+//! decodes by: the inverse DCT, chroma upsampling and colour conversion. The rules are in the
+//! crate and tested; the decoder that reads a file into them is not yet.
+//!
 //! Every input is either decoded or refused with an [`InflateError`] that names the fault and
 //! the byte offset where it was found; no input makes the decoder panic, read past its input or
 //! allocate past the caller's limit.
