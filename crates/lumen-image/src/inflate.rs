@@ -45,6 +45,11 @@ pub const INFLATE_ID: &str = "lumen-zlib-inflate/1";
 /// A stream whose output would pass it is refused with [`InflateErrorKind::OutputLimit`] as soon
 /// as a block declares or decodes the first byte beyond it, and the output's buffer never
 /// requests capacity beyond it.
+///
+/// A limit above what one buffer can hold (`isize::MAX` bytes, so `usize::MAX` as "no limit" on
+/// any target) is not a promise of that much memory: an output the buffer cannot grow to hold,
+/// past `isize::MAX` bytes or past what the allocator grants, is refused with the same
+/// [`InflateErrorKind::OutputLimit`], naming the caller's limit. It is never a panic or an abort.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutputLimit {
     bytes: usize,

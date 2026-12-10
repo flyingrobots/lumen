@@ -296,7 +296,9 @@ The rules beyond the RFCs:
   the limit leaves is refused before its data is read, and a literal or match that would pass it
   is refused before it is written. The buffer grows by doubling but never asks for more
   capacity than the limit, so a hostile stream cannot make it allocate past what the caller
-  allowed.
+  allowed. A growth the buffer cannot make (past `isize::MAX` bytes, which a 32-bit target
+  reaches under a limit of `usize::MAX`, or past what the allocator grants) is refused with the
+  same `OutputLimit` error instead of a panic.
 - **Every refusal is typed and placed**: `InflateError` names the fault (`InflateErrorKind`, one
   variant for each: a bad header, a reserved block type, a bad stored length, an over-subscribed
   or incomplete code, a distance before the output or beyond the declared window, truncation, an
