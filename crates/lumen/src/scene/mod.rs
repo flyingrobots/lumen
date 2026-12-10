@@ -21,6 +21,7 @@ use crate::schedule::widen;
 
 mod content_id;
 mod error;
+mod owned;
 mod primitive_index;
 mod statistics;
 mod tracer;
@@ -31,6 +32,7 @@ mod tests;
 
 pub use content_id::{SceneContentId, SCENE_CONTENT_ENCODING};
 pub use error::{SceneBuffer, SceneError};
+pub use owned::OwnedSceneSpec;
 pub use primitive_index::PrimitiveIndex;
 pub use statistics::{
     SceneMemory, SceneStatistics, StatisticsError, TreeStatistics, LEAF_SIZE_BUCKETS, TREE_BUILDER,
