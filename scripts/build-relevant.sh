@@ -2,7 +2,8 @@
 # Says whether a change can affect what CI builds and tests.
 #
 # Input: the changed paths, one per line, on standard input (the output of
-# `git diff --name-only`).
+# `git diff --no-renames --name-only`; without `--no-renames` a file renamed to a `.gitignore`
+# path would be listed by its new name only, and its old path would be missed).
 # Output: one line on standard output, in the form GitHub Actions reads from $GITHUB_OUTPUT:
 # `build=false` when there is at least one path and every path is a `.gitignore` file (at the
 # root or at any depth), otherwise `build=true`. No input prints `build=true`.

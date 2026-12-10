@@ -207,9 +207,10 @@ A pull request that changes only `.gitignore` files, at the root or at any depth
 tests nothing, and its required checks still report. Git reads `.gitignore` for untracked files
 alone and CI checks out tracked files only, so the checkout, the build and every test are the
 same with or without the change. Each workflow has a job (`CI / changes`, `Gates / changes`)
-that lists the pull request's changed paths (`git diff --name-only HEAD^1 HEAD` on the merge
-commit GitHub tests) and gives them to `scripts/build-relevant.sh`, which answers `build=false`
-only when there is at least one path and every one is a `.gitignore`. What that answer does:
+that lists the pull request's changed paths (`git diff --no-renames --name-only HEAD^1 HEAD` on
+the merge commit GitHub tests; `--no-renames` lists a renamed file's old path as well as its new
+one) and gives them to `scripts/build-relevant.sh`, which answers `build=false` only when there is
+at least one path and every one is a `.gitignore`. What that answer does:
 
 | Job | On `build=false` | What GitHub reports |
 |---|---|---|

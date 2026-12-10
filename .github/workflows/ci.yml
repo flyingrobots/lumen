@@ -38,7 +38,7 @@ jobs:
         id: relevant
         if: github.event_name == 'pull_request'
         shell: bash
-        run: git diff --name-only HEAD^1 HEAD | bash scripts/build-relevant.sh | tee -a "$GITHUB_OUTPUT"
+        run: git diff --no-renames --name-only HEAD^1 HEAD | bash scripts/build-relevant.sh | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: fmt, clippy
