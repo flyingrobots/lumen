@@ -105,7 +105,8 @@ Bunny offers two tree builders (`build_bvh`, `build_bvh_sah`) and two layouts (`
 giving the same answers. Lumen uses the binned-SAH tree in the compact layout, the fastest of the
 four on a small render of the reference scene. The scene module keeps that choice in one file:
 `crates/lumen/src/scene/mod.rs` holds the scene model (`Scene`, `SceneSpec`, `Lighting`,
-`CameraPlacement`, `SceneError`), `scene/tracer.rs` the ray-query port (`Tracer`, `Hit`,
+`CameraPlacement`, `SceneError`), `scene/owned.rs` its owned form (`OwnedSceneSpec`, the parts
+of a `SceneSpec` held in `Vec`s, and `Scene::from_owned`), `scene/tracer.rs` the ray-query port (`Tracer`, `Hit`,
 `TraceError`, `FAR`, and `CountingTracer`, the same two queries also returning Bunny's
 `TraversalCounts` for the search that answered them), `scene/primitive_index.rs` the triangle's
 name (`PrimitiveIndex`, its position in input order, which breaks ties and so is part of the
