@@ -6,12 +6,16 @@ for how it works, [how Lumen renders](docs/explanation.md).
 
 ## What you are changing
 
-Lumen is two targets in one crate, `crates/lumen`. The library renders: it takes a scene, a size,
-settings and a thread count, and returns an image whose bytes depend only on the first three. The
-`lumen` command (`src/bin/lumen/`) is a front end: it parses arguments, reads the clock, asks the
-host for a thread count, writes files and prints. Everything outside the library's arguments
-stays in the command ([library reference](docs/reference/library.md#the-library-touches-nothing-outside-its-arguments)).
-`xtask` holds the repository's own checks.
+Lumen is two targets in one crate, `crates/lumen`, and the image decoders in a second crate,
+`crates/lumen-image`. The library renders: it takes a scene, a size, settings and a thread count,
+and returns an image whose bytes depend only on the first three. The `lumen` command
+(`src/bin/lumen/`) is a front end: it parses arguments, reads the clock, asks the host for a
+thread count, writes files and prints. Everything outside the library's arguments stays in the
+command ([library reference](docs/reference/library.md#the-library-touches-nothing-outside-its-arguments)).
+`lumen-image` decodes image files to bytes with no dependency and no float
+([ADR 0012](docs/adr/0012-image-decoding.md)); `lumen` depends on it, so it is in the
+deterministic core and every gate reads it as it reads `lumen`. `xtask` holds the repository's
+own checks.
 
 | Concern | Where | Notes |
 | --- | --- | --- |
@@ -23,6 +27,7 @@ stays in the command ([library reference](docs/reference/library.md#the-library-
 | The built-in scenes' content | `crates/lumen/src/reference/`, `scenes/`, `mesh/`, `builtin_scene.rs`; the meshes in `assets/` | [scene reference](docs/reference/scenes.md) |
 | The command | `crates/lumen/src/bin/lumen/` | [command reference](docs/reference/cli.md) |
 | Golden values | `crates/lumen/tests/golden/mod.rs` | below |
+| Image decoding: the zlib (inflate) decoder | `crates/lumen-image/src/inflate.rs`, `inflate/`; the corpus in `crates/lumen-image/tests/corpus/` ([README](crates/lumen-image/tests/corpus/README.md)) | ADR 0012; flyingrobots/lumen#195 |
 | Gates | `xtask/`, `clippy.toml`, `deny.toml`, `.github/workflows/` | ADR 0006 |
 
 ## Promises a change can break
@@ -93,6 +98,8 @@ CARGO_TARGET_WASM32_WASIP1_RUNNER="node $PWD/scripts/wasi-run.mjs" \
 CARGO_TARGET_WASM32_WASIP1_RUNNER="node $PWD/scripts/wasi-run.mjs" \
   cargo test --locked -p lumen --target wasm32-wasip1 --test canyon -- \
     --exact rendering::the_canyon_image_has_its_golden_hash
+CARGO_TARGET_WASM32_WASIP1_RUNNER="node $PWD/scripts/wasi-run.mjs" \
+  cargo test --locked -p lumen-image --target wasm32-wasip1 --lib --tests
 ```
 
 Lint posture mirrors Bunny: `unsafe` is forbidden, clippy `all` is denied and

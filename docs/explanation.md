@@ -278,6 +278,79 @@ starts to matter, compression can be added later without touching the image hash
 short, and checked against the published FIPS 180-2 vectors and digests from Python's `hashlib`
 around the padding boundaries.
 
+## Image decoding
+
+Lumen will read texture maps and other images, so it needs PNG and JPEG decoders, and
+[ADR 0012](adr/0012-image-decoding.md) puts them in their own crate, `crates/lumen-image`, with no
+dependency and no float. Two parts are built: a zlib decoder (flyingrobots/lumen#195), which
+PNG's image data needs, and the pixel arithmetic of the baseline JPEG decoder
+(flyingrobots/lumen#197). The JPEG marker parser and entropy decoder, and PNG, are later tasks.
+
+**zlib decoder: hand-written** (`crates/lumen-image/src/inflate.rs`, `inflate/`). `inflate_zlib`
+decompresses a zlib stream (RFC 1950 framing around RFC 1951 deflate blocks: stored,
+fixed-Huffman and dynamic-Huffman) and checks its Adler-32 trailer; `inflate_zlib_chunks` does the
+same for a stream split across slices, as PNG splits it across `IDAT` chunks, without copying
+them together. Its output for an accepted stream is fixed by RFC 1951, so it has no arithmetic
+choice to name; `INFLATE_ID` (`lumen-zlib-inflate/1`) names instead which streams it accepts.
+The rules beyond the RFCs:
+
+- **The caller sets the output limit** (`OutputLimit`). A stored block that declares more than
+  the limit leaves is refused before its data is read, and a literal or match that would pass it
+  is refused before it is written. The buffer grows by doubling but never asks for more
+  capacity than the limit, so a hostile stream cannot make it allocate past what the caller
+  allowed. A growth the buffer cannot make (past `isize::MAX` bytes, which a 32-bit target
+  reaches under a limit of `usize::MAX`, or past what the allocator grants) is refused with the
+  same `OutputLimit` error instead of a panic.
+- **Every refusal is typed and placed**: `InflateError` names the fault (`InflateErrorKind`, one
+  variant for each: a bad header, a reserved block type, a bad stored length, an over-subscribed
+  or incomplete code, a distance before the output or beyond the declared window, truncation, an
+  Adler-32 mismatch, bytes after the trailer, the limit) and the byte offset where it was found.
+  A truncated stream is reported at its own length, the first byte missing.
+- **Strict where RFC 1951 is loose**: a preset dictionary is refused by name; a distance is
+  checked against the window the header declares as well as the bytes decoded, which zlib's
+  default decoder does not do, so a stream whose header understates its window is refused here
+  although zlib decodes it; an incomplete Huffman code is refused except the two shapes the RFC
+  and zlib allow (one code of one bit, and no distance code at all); bytes after the trailer are
+  an error.
+- **No panic and no read outside the input** on any stream: indexing is checked and every
+  arithmetic step is bounded by the alphabets' sizes.
+
+How it is tested (`crates/lumen-image/tests/`): a committed corpus of 22 streams made by
+CPython's zlib and by a bit writer checked with `zlib.decompress`, each decoded whole, in chunks
+and split at every byte, under a limit of exactly its length and one byte less
+([corpus README](../crates/lumen-image/tests/corpus/README.md)); every truncation and every header
+byte corruption of the short streams; every single-bit flip of them; and streams assembled bit by
+bit from the RFCs for each refusal, at the offset the RFC's bit order puts it. Unit tests check
+Adler-32 against published values and at its overflow bound, and the canonical code of RFC 1951's
+own example.
+
+**JPEG arithmetic: hand-written, by stated rules** (`crates/lumen-image/src/jpeg.rs`, `jpeg/`).
+The JPEG standard fixes the coefficients a file holds but not the pixels: it allows a tolerance
+in the inverse DCT and leaves chroma upsampling to the decoder. Decoded pixels are what the image
+hash names, so `JPEG_DECODE_ID` (`lumen-jpeg-decode/1`) fixes three rules, all in integers, and
+the module documentation of `jpeg.rs` writes them out:
+
+- **Inverse DCT**: the Loeffler-Ligtenberg-Moschytz factorisation with 13-bit constants (libjpeg's
+  "islow"), columns then rows, rounded by `(w + 2^10) >> 11` and `(w + 2^17) >> 18`, every
+  intermediate in 64 bits so no input overflows; a sample is the result plus 128, clamped.
+- **Chroma upsampling**: the triangle filter for 4:2:2 and 4:2:0, weighting the nearer chroma
+  sample 3 to 1 in each direction, with the rounding biases libjpeg uses (1 and 2 across for
+  4:2:2; 8 and 7 for 4:2:0) and the edge sample standing in for a missing neighbour. 4:4:4 is
+  copied.
+- **Colour**: JFIF's YCbCr to RGB in 16-bit fixed point (91881, 22554, 46802, 116130), rounded by
+  adding a half and shifting, clamped.
+
+These are the rules libjpeg-turbo documents for its default decode, so its `djpeg` can serve as
+the reference decoder when the full decoder lands. Changing any rule makes a new identity.
+
+How it is tested (unit tests beside each module, since nothing outside the crate reaches them
+yet): the inverse DCT passes IEEE 1180-1990's accuracy test (six runs of 10 000 blocks with the
+standard's generator; peak, mean-square and mean errors per position and overall) against a
+reference DCT pair computed exactly, in sums of `2 cos(k pi/16)` with integer coefficients, so
+that ties round exactly and no float is needed; upsampling and colour against values derived by
+hand, and colour also against JFIF's equations evaluated exactly for every chroma pair at six
+lumas (within one).
+
 ## Determinism
 
 The claim: the same scene, size, sample count and seed give the same RGBA bytes, and so the same
@@ -362,7 +435,7 @@ platform it is named for):
 | aarch64 Linux | `Determinism / Linux aarch64` | `cargo test --workspace` | the same |
 | aarch64 macOS | `Determinism / macOS aarch64` | `cargo test --workspace` | the same |
 | x86-64 Windows (MSVC) | `Determinism / Windows x86-64` | `cargo test --workspace` | the same |
-| WebAssembly (`wasm32-wasip1`, Node) | `Determinism / WebAssembly (wasm32-wasip1, Node)` | the library's unit tests, `tests/render.rs`, `tests/library.rs`, `tests/fixed_point/`, `tests/generated.rs`, `tests/smooth.rs` and `tests/statistics.rs`, then `tests/canyon/`'s golden test alone, on one worker | the same constants; two workers must be `RenderError::Spawn` |
+| WebAssembly (`wasm32-wasip1`, Node) | `Determinism / WebAssembly (wasm32-wasip1, Node)` | the library's unit tests, `tests/render.rs`, `tests/library.rs`, `tests/fixed_point/`, `tests/generated.rs`, `tests/smooth.rs` and `tests/statistics.rs`, then `tests/canyon/`'s golden test alone, on one worker; `lumen-image`'s unit and integration tests, with a 32-bit `usize` | the same constants; two workers must be `RenderError::Spawn` |
 
 On WebAssembly the thread and command tests (`tests/threads.rs`, `tests/cli.rs`) do not run:
 that target starts no threads or processes. The same job compiles the library for
@@ -385,9 +458,10 @@ rules use Echo's `ban-nondeterminism` rule IDs, plus Lumen's `thread-spawn` and 
 | `random`, `host-callback`, `json-serialization`, `wasm-serde`, crate forms of the rest | any crates.io crate | `deny.toml` (`allow-registry = []`), in `Gates / cargo-deny` |
 | `float-type`, `float-literal`, `float-cast`, the names and `std` paths above, `hand-hashed-table` | in the core, also under a `cfg` that is not built and in macro bodies: `f32`, `f64`, float literals, `as f64`; `Instant`, `SystemTime`, `HashMap` and the other banned names wherever spelled; names with the word `f32` or `f64` (`as_secs_f64`); `std::env`, `fs`, `process`, `net` and `thread` sleep paths through `use` trees, renames and `extern crate` aliases; any line naming open addressing | `cargo run -p xtask -- nondeterminism`, in `Gates / nondeterminism` |
 
-The bans apply to the whole workspace. The deterministic core is every file the library
-compiles outside `#[cfg(test)]`, found by following its module tree from `src/lib.rs` as `rustc`
-does, not by file name (ADR 0006); the command (the only clock and the only `available_parallelism`), the examples,
+The bans apply to the whole workspace. The deterministic core is every file the libraries of
+`lumen` and of the members it depends on (today `lumen-image`) compile outside `#[cfg(test)]`,
+found by following each module tree from its `src/lib.rs` as `rustc` does, not by file name
+(ADR 0006); the command (the only clock and the only `available_parallelism`), the examples,
 `tests/cli.rs` and `xtask` are outside it and each carries one crate-level waiver. Inside it, the
 scheduler's threads (`render_pixels`, ADR 0003) and two unit tests carry their own. A waiver is
 `#[expect(<clippy lints>, reason = "<rule-ids>: <why it cannot reach a pixel>")]` on the
@@ -426,7 +500,8 @@ gives the commands that regenerate the list when the toolchain moves
 
 Every determinism claim on this page, in the README, the reference pages and the rustdoc maps to
 one row here. A row's evidence is the narrowest executable check; test names are written
-`file::test`, files relative to `crates/lumen/` unless they start with `xtask/` or `.github/`.
+`file::test`, files relative to `crates/lumen/` unless they start with `crates/`, `xtask/` or
+`.github/`.
 **Covered** means the named checks run in CI on every pull request that can affect the build;
 one that changes only `.gitignore` files, which git reads for untracked files alone, builds and
 tests nothing
@@ -451,4 +526,9 @@ requirement gets a new number, and a removed one keeps its number unused.
 | R-STOP-3 | A panic in the pixel function or a refused worker thread halts the other workers, and the panic or the refusal reaches the caller with no image | `src/workers/tests.rs::after_a_halt_no_row_is_begun`, `::a_panic_in_the_pixel_function_stops_every_worker_at_its_next_row`, `::after_a_refused_start_no_started_worker_begins_a_row`, `::a_refused_worker_is_reported_with_its_number_and_its_error`; `tests/threads.rs::a_panic_in_the_pixel_function_reaches_the_caller_without_an_image` | a 64 by 512 image, a panic at `(0, 0)`; a spawner that refuses worker `n` | `1 + 64 * rows` pixels computed in the simulation; the panic's own payload; `Spawn` for worker `n` | covered in the simulation; on real threads the work done before the halt is seen is **not verified** |
 | R-STAT-1 | Every statistic but the per-worker split and the memory bytes is a function of the scene and settings, the same at every schedule | `tests/statistics.rs::statistics_are_a_function_of_the_scene`; `tests/run_statistics.rs::the_workers_add_up_to_the_render_at_every_schedule` | two calls and two builds of a scene; a 23 by 90 render at 1, 2, 4 and 18 threads (18 workers) and bands of 1, 2 and 5 rows | equal statistics; the render equal to the one-thread render; per-worker figures summing to its totals | covered |
 | R-DEP-1 | Lumen takes no third-party crate: Bunny's crates from one git repository, pinned by commit, and nothing from a registry | CI job `Gates / cargo-deny` (`deny.toml`: `allow-registry = []`, one allowed git repository, `rev` required); `tests/render.rs::the_lockfile_resolves_bunny_to_the_recorded_commit` | `Cargo.lock` | no registry source in `Cargo.lock`; every Bunny crate at `BUNNY_REV` | covered |
-| R-NDET-1 | No clock, sleep, core count, thread spawn, hash map, environment, file, process, socket or float reaches the deterministic core | CI job `fmt, clippy` (the `clippy.toml` bans, and `cargo run -p xtask -- clippy-bans`, which checks on `xtask/clippy-fixture` that every ban resolves and fires); CI job `Gates / nondeterminism` (`cargo run -p xtask -- nondeterminism`, its forms in `xtask/src/nondeterminism/tests.rs`); `#![deny(clippy::float_arithmetic)]` in `src/lib.rs` | seeded forms and look-alikes in the fixture and the scan's tests | each seeded form reported under its rule; no look-alike reported; no finding on the core | covered; a `usize`-dependent value reaching the hash is caught only by R-DET-4's 32-bit leg ([ADR 0006](adr/0006-nondeterminism-gate.md)) |
+| R-NDET-1 | No clock, sleep, core count, thread spawn, hash map, environment, file, process, socket or float reaches the deterministic core | CI job `fmt, clippy` (the `clippy.toml` bans, and `cargo run -p xtask -- clippy-bans`, which checks on `xtask/clippy-fixture` that every ban resolves and fires); CI job `Gates / nondeterminism` (`cargo run -p xtask -- nondeterminism`, its forms in `xtask/src/nondeterminism/tests.rs`); `#![deny(clippy::float_arithmetic)]` in `src/lib.rs` and `crates/lumen-image/src/lib.rs` | seeded forms and look-alikes in the fixture and the scan's tests | each seeded form reported under its rule; no look-alike reported; no finding on the core | covered; a `usize`-dependent value reaching the hash is caught only by R-DET-4's 32-bit leg ([ADR 0006](adr/0006-nondeterminism-gate.md)) |
+| R-INFL-1 | A zlib stream decodes to the bytes its encoder was given, for each block type, whole or split into chunks anywhere | `crates/lumen-image/tests/decode.rs::every_corpus_stream_decodes_to_its_encoders_input`, `::every_corpus_stream_decodes_the_same_in_chunks_of_any_fixed_size`, `::a_short_stream_decodes_the_same_split_at_every_byte_with_empty_chunks_between`; `crates/lumen-image/tests/hand.rs::a_hand_assembled_fixed_block_decodes`, `::a_hand_assembled_dynamic_block_with_one_distance_code_decodes`; on every `Determinism /` platform, WebAssembly included, both profiles | the 22-stream corpus ([README](../crates/lumen-image/tests/corpus/README.md)); two streams built bit by bit | byte equality with the encoder's input (CPython's zlib, or a bit writer checked with `zlib.decompress`) | covered |
+| R-INFL-2 | A damaged stream is refused with a typed error and its byte offset, never a panic | `crates/lumen-image/tests/robustness.rs::every_truncation_of_a_short_stream_is_refused_as_truncated_at_its_length`, `::truncations_across_every_long_stream_are_refused_as_truncated_at_their_length`, `::every_single_byte_corruption_of_a_header_is_refused_or_changes_only_the_level`, `::every_single_bit_flip_of_a_short_stream_is_refused_or_decodes_within_the_limit`, `::every_single_bit_flip_of_a_trailer_is_an_adler32_mismatch_at_the_last_byte`; one test per `InflateErrorKind` in `crates/lumen-image/tests/hand.rs`; `crates/lumen-image/tests/decode.rs::a_stream_zlib_decodes_whose_match_reaches_past_its_declared_window_is_refused` | every prefix of six short streams; all 510 one-byte header changes each; every bit flip | `Truncated` at the prefix length; RFC 1950 section 2.2's verdict on the header; the offset of the byte holding the faulting bit | covered; a header corruption that RFC 1950 still accepts (another `FLEVEL`) decodes to the original bytes, as it must, since such headers are what zlib writes |
+| R-INFL-3 | A stream whose output would pass the caller's limit is refused before the output allocates past it | `crates/lumen-image/tests/decode.rs::every_corpus_stream_is_refused_under_a_limit_one_byte_short`, `::a_decoded_corpus_stream_holds_no_capacity_beyond_its_limit`; `crates/lumen-image/src/inflate/output/tests.rs::the_output_never_holds_capacity_beyond_its_limit_while_filling_to_it`, `::a_match_refused_at_the_limit_requests_no_capacity`, `::a_stored_block_refused_at_the_limit_requests_no_capacity_and_reads_no_data`, `::a_growth_past_what_a_buffer_can_hold_is_refused_as_the_limit_without_a_panic`, `::growth_with_no_limit_on_a_32_bit_target_stops_at_what_a_buffer_can_hold`; `crates/lumen-image/tests/hand.rs::a_stored_block_beyond_the_limit_is_refused_before_its_data_is_read` | the corpus at limits of its length, one more and one less; limits around the first request and its doublings | `OutputLimit` refused; the buffer's capacity never above the limit | covered |
+| R-JPEG-1 | The inverse DCT of `lumen-jpeg-decode/1` meets IEEE 1180-1990's accuracy bounds | `crates/lumen-image/src/jpeg/idct/tests.rs::ieee1180_range_256_255_positive` and its five siblings (ranges 256/255, 5/5, 300/300, each also negated), `::an_all_zero_block_gives_all_zero_samples`; the oracle's checks `::the_exact_basis_is_orthogonal`, `::the_fast_reference_rounds_as_the_exact_sums_do`; on every `Determinism /` platform, both profiles | 10 000 blocks per run from IEEE 1180's generator | an exact reference DCT pair (sums of `2 cos(k pi/16)` with integer coefficients), rounded as the standard rounds | covered |
+| R-JPEG-2 | Chroma upsampling and colour conversion follow the rules `lumen-jpeg-decode/1` states | `crates/lumen-image/src/jpeg/upsample/tests.rs` (one test per rule: the 3-to-1 weights, both rounding alternations, edge replication, 4:4:4 copied); `crates/lumen-image/src/jpeg/color/tests.rs::every_chroma_pair_is_within_one_of_jfifs_exact_equations` and the hand-derived conversions | hand-worked planes; every chroma pair at six lumas | the stated rules applied by hand; JFIF 1.02's equations evaluated exactly | covered for the arithmetic; decoding whole files is flyingrobots/lumen#197's remaining work |

@@ -14,6 +14,10 @@ Every page, by what you want to do. The [README](../README.md) is the short vers
 - [The `lumen` library](reference/library.md): the crate root by family, its rules and its
   errors; the rustdoc (`cargo doc --no-deps -p lumen --open`) is the full API reference.
 - [The built-in scenes](reference/scenes.md): the three scenes object by object, with their tests.
+- The `lumen-image` crate: its rustdoc (`cargo doc --no-deps -p lumen-image --open`) is the API
+  reference for the zlib decoder; the [corpus README](../crates/lumen-image/tests/corpus/README.md)
+  records the streams it is tested against. The rules of `lumen-jpeg-decode/1` are in the
+  [explanation](explanation.md#image-decoding).
 
 ## Understand
 
@@ -50,7 +54,7 @@ sections, never rewrites.
 | [0009](adr/0009-image-hash.md) | The image hash | accepted (recorded 2026-11-14) |
 | [0010](adr/0010-debug-views.md) | Debug views: selection, identity, provenance and stability | accepted |
 | [0011](adr/0011-analytic-surfaces-lights-and-lens.md) | Analytic surfaces, point lights and the thin lens: arithmetic in Bunny, scene model in Lumen | accepted (2026-11-15) |
-| [0012](adr/0012-image-decoding.md) | Image decoding lives in a dependency-free `lumen-image` crate | accepted |
+| [0012](adr/0012-image-decoding.md) | Image decoding lives in a dependency-free `lumen-image` crate | accepted; clarified 2026-11-17 and 2026-12-09 |
 | [0015](adr/0015-command-interface.md) | The command's interface: job files in, JSON Lines out, published schemas | accepted (recorded 2026-11-15) |
 | [0016](adr/0016-graphics-in-bunny.md) | All graphics in Bunny, the integrators included | accepted (2026-11-17) |
 

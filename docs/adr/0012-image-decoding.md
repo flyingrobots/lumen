@@ -1,7 +1,8 @@
 # ADR 0012: Image decoding lives in a dependency-free `lumen-image` crate
 
-Status: accepted (flyingrobots/lumen#184). The decision was taken on 2026-11-15 and is recorded
-here before any of the code exists; the crate is built by flyingrobots/lumen#195 to #199.
+Status: accepted (flyingrobots/lumen#184); clarified 2026-11-17 and 2026-12-09 (below). The
+decision was taken on 2026-11-15 and is recorded here before any of the code exists; the crate is
+built by flyingrobots/lumen#195 to #199.
 
 ## Context
 
@@ -95,3 +96,14 @@ reproducible if Lumen states the arithmetic that produced the pixels.
 
 ADR 0016 moves graphics evaluation, integrators included, to Bunny. It keeps this decision as an
 explicit exception, unchanged; see its section "Exceptions, with their reasons".
+
+## Clarification, 2026-12-09: `lumen` depends on the crate from the start
+
+The Consequences above left open how flyingrobots/lumen#195 would satisfy ADR 0006's
+workspace-boundary gate, and guessed that the crate would not be a dependency of `lumen` until
+something used it. That guess cannot hold: the gate takes the deterministic crates to be `lumen`
+and the members its library reaches, and refuses any other member not classified as tooling. A
+decoder member that `lumen` did not reach would have to be tooling, outside the core, which the
+decision above forbids. So, as #195 specifies, `lumen` declares `lumen-image` as a dependency from
+the first decoder on, and the gates read the crate's library as core (`cargo run -p xtask --
+nondeterminism` counts its files there). The decision itself is unchanged; the gates are unchanged.

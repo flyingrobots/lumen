@@ -12,3 +12,8 @@ assets/stanford-bunny-pbr/README.md text
 # hash printed beside each: never filter, convert or diff them as text (a contributor's global LFS
 # rule must not turn one into a pointer).
 docs/images/*.png binary -filter
+# The inflate corpus is checked byte for byte against the SHA-256 values in its README
+# (crates/lumen-image/tests/corpus/README.md): its inputs include plain text, which a checkout
+# must not convert to CRLF, and its streams are binary.
+crates/lumen-image/tests/corpus/*.raw binary -filter
+crates/lumen-image/tests/corpus/*.zlib binary -filter
