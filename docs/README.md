@@ -53,6 +53,7 @@ sections, never rewrites.
 | [0012](adr/0012-image-decoding.md) | Image decoding lives in a dependency-free `lumen-image` crate | accepted |
 | [0015](adr/0015-command-interface.md) | The command's interface: job files in, JSON Lines out, published schemas | accepted (recorded 2026-11-15) |
 | [0016](adr/0016-graphics-in-bunny.md) | All graphics in Bunny, the integrators included | accepted (2026-11-17) |
+| [0018](adr/0018-scene-file.md) | The scene file `lumen-scene/1`: JSON, decimal numbers through `bunny-decimal-q32-32/1`, paths confined to the file's directory | accepted (2026-11-15; confirmed 2026-12-10) |
 
 ## Measurement records
 
