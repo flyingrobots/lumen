@@ -1,8 +1,8 @@
 # ADR 0012: Image decoding lives in a dependency-free `lumen-image` crate
 
-Status: accepted (flyingrobots/lumen#184); clarified 2026-12-09 (below). The decision was taken
-on 2026-11-15 and is recorded here before any of the code exists; the crate is built by
-flyingrobots/lumen#195 to #199.
+Status: accepted (flyingrobots/lumen#184); clarified 2026-11-17 and 2026-12-09 (below). The
+decision was taken on 2026-11-15 and is recorded here before any of the code exists; the crate is
+built by flyingrobots/lumen#195 to #199.
 
 ## Context
 
@@ -91,6 +91,11 @@ reproducible if Lumen states the arithmetic that produced the pixels.
 | Decoders in Bunny's codec crate | Bunny holds math and mesh formats, and every decoder fix would need a pin move here. The crate boundary lets the code move there later unchanged. |
 | Decode once offline and commit raw pixels | A raw 4096 by 4096 RGB map is 48 MiB, and agents composing covers bring images that must be decoded at render time. |
 | A module inside the `lumen` crate | The decoders need nothing from the renderer; a separate crate keeps that true and gives the fuzzers one target. |
+
+## Clarification, 2026-11-17: ADR 0016
+
+ADR 0016 moves graphics evaluation, integrators included, to Bunny. It keeps this decision as an
+explicit exception, unchanged; see its section "Exceptions, with their reasons".
 
 ## Clarification, 2026-12-09: `lumen` depends on the crate from the start
 
