@@ -105,7 +105,10 @@ part was built.
   in, a value tree out, with no float anywhere. A number is its source text, checked against the
   JSON grammar and returned as written, so a later layer converts a decimal exactly. Duplicate
   keys, invalid UTF-8, lone surrogates, trailing content, nesting past a depth limit and input
-  past a size limit are refused, each with a line and a character column. Nothing uses it yet.
+  past a size limit are refused, each with a line and a character column. Tested against all
+  318 parsing cases of JSONTestSuite (written by hand from their names; the two duplicate-key
+  cases are refused on purpose) and generated tokens, documents and truncations (R-JSON-1 to
+  R-JSON-4). Nothing uses it yet.
   (flyingrobots/lumen#211.)
 - **Tests**: hand-derived radiance, shadows against exact geometry, every ray and every sample
   against brute force and an independent composition, order independence, counts against

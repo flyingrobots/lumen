@@ -27,6 +27,7 @@ Every item `crates/lumen/src/lib.rs` re-exports, by what it is for; a test
 | Provenance | `RenderProvenance`, `ProvenanceValue`, `PROVENANCE_FIELDS`, `BUNNY_REV` |
 | Statistics | `SceneStatistics`, `TreeStatistics`, `SceneMemory`, `StatisticsError`, `LEAF_SIZE_BUCKETS`, `TREE_BUILDER`, `TREE_LAYOUT`, `RayOutcomes`, `RayStatistics`, `RayCheckError`, `RunStatistics`, `WorkerStatistics`, `TraversalStatistics`, `TraversalWork` |
 | PNG | `write_png`, `png_len`, `PngError` |
+| JSON | `parse_json`, `JsonValue`, `JsonLimits`, `JsonLimitError`, `JsonError`, `JsonErrorKind`, `JSON_READER_ID`, `JSON_DEFAULT_MAX_DEPTH`, `JSON_DEFAULT_MAX_BYTES`, `JSON_MAX_DEPTH_CEILING`; see [the JSON reader](#the-json-reader) |
 | Debug views | `View`, `ParseViewError`, `render_view` (and `RenderProvenance::with_view`), `NORMALS_VIEW_ID`, `SHADING_NORMALS_VIEW_ID`, `DEPTH_VIEW_ID`, `PRIMITIVE_ID_VIEW_ID`, `MATERIAL_ID_VIEW_ID`, `WIREFRAME_VIEW_ID`, `BVH_COST_VIEW_ID`; see [the command's debug views](cli.md#debug-views) and [ADR 0010](../adr/0010-debug-views.md) |
 
 ## The library's API is the crate root
@@ -112,6 +113,57 @@ the library's or the system's error as its source; its `Display` and `exit_code`
 place that turns a failure into the message after `lumen: ` and the exit status (2 for a
 refused command line, 1 for anything after it).
 
+## The JSON reader
+
+`parse_json(bytes, limits)` reads one JSON document (RFC 8259) from bytes into a `JsonValue`
+tree and keeps every number as the text it was written as. It exists so that job files
+([ADR 0015](../adr/0015-command-interface.md)) and, later, scene files are read by Lumen's own
+code, with no third-party crate and no float: a later layer converts a number token exactly,
+never through a float. Nothing in the library or the command uses it yet. Its contract has the
+identity `JSON_READER_ID`, `lumen-json-reader/1`; a change to anything below is a new identity.
+
+```rust
+use lumen::{parse_json, JsonLimits, JsonValue};
+
+let job = parse_json(br#"{"width": 320, "scale": 1.50, "big": 1E400}"#, JsonLimits::default())?;
+assert_eq!(job.get("scale").and_then(JsonValue::as_number), Some("1.50"));
+assert_eq!(job.get("big").and_then(JsonValue::as_number), Some("1E400"));
+```
+
+_Listing 1. Reading a document, inside a function that returns a `Result`: a number comes back
+as its token, `1.50` with its trailing zero and `1E400` although no float holds it.
+Illustrative; the doc example of `parse_json` is the tested form._
+
+| Input | What the reader does |
+| --- | --- |
+| A number | Checks it against `-? (0 \| [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?` and keeps it byte for byte (`JsonValue::Number`): `-0` stays `-0`, and size and magnitude are not limited beyond the document's size |
+| A string | Decodes its escapes; a `\u` surrogate pair becomes one character, and a lone surrogate is refused (`LoneSurrogate`) |
+| An object | Keeps its members in document order; a key it already has, compared after decoding, is refused at the second key's opening quote (`DuplicateKey`), although RFC 8259 allows it |
+| The bytes | Must be UTF-8 with no byte order mark; a UTF-16 document or an invalid sequence is refused |
+| Anything after the value but white space | Refused |
+| Input longer than `max_bytes` | Refused (`TooLarge`) before any byte is read, at the first byte past the limit |
+| A container nested deeper than `max_depth` | Refused (`TooDeep`) at its opening bracket, before anything is stored for it |
+
+_Table 2. What the reader accepts and refuses. Refusals not named here are `UnexpectedEnd`,
+`UnexpectedByte` and `ControlCharacter` (an unescaped control character in a string)._
+
+`JsonLimits::new(max_depth, max_bytes)` sets both limits; `JsonLimits::default()` is 128
+levels (`JSON_DEFAULT_MAX_DEPTH`) and 16 MiB (`JSON_DEFAULT_MAX_BYTES`). Depth counts open
+containers, so a depth of 2 admits `[[]]` and refuses `[[[]]]`, and 0 admits a scalar only. The
+reader does not recurse, but dropping, cloning, printing or comparing a tree does, one stack frame
+per level, so a depth above `JSON_MAX_DEPTH_CEILING` (1 024) is refused with a `JsonLimitError`.
+
+A refusal is a `JsonError`: its `kind()` (a `JsonErrorKind`, `#[non_exhaustive]`), a byte
+`offset()` from 0, and a `line()` and `column()` from 1. A line ends at each line feed, so a
+carriage return is a character of its line; a column counts characters, not bytes. An error at
+the end of the input has the input's length as its offset. Its text names the place first:
+`line 1, column 4: byte 0x5D where a value was expected`.
+
+The evidence is rows R-JSON-1 to R-JSON-4 of the
+[requirement-to-evidence map](../explanation.md#requirements-and-their-evidence): every parsing
+case of JSONTestSuite, generated number tokens and documents, every truncation of generated
+documents, and the limits exactly on and one past.
+
 ## Errors
 
 Every refusal is a typed value that says what failed and carries what was observed. Each error's
@@ -168,5 +220,5 @@ through the public API and checks its values and its chain.
   CRC table with one `as` on an index below 256.
 - `RenderError`, `PathError`, `WorkerError`, `Reservation`, `SizeError`, `SceneError`,
   `SceneBuffer`, `TraceError`, `PlaceError`, `FixedPointError`, `CanyonError`,
-  `HeightfieldError`, `BuiltinSceneError` and `PngError` are `#[non_exhaustive]` ([ADR 0002](../adr/0002-library-api-surface.md)).
+  `HeightfieldError`, `BuiltinSceneError`, `PngError` and `JsonErrorKind` are `#[non_exhaustive]` ([ADR 0002](../adr/0002-library-api-surface.md)).
 
