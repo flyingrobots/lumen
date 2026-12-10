@@ -42,6 +42,15 @@ fn the_jfif_encoding_of_pure_red_decodes_near_pure_red() {
 }
 
 #[test]
+fn a_small_chroma_offset_rounds_to_nearest() {
+    // Y = 100, Cb = 128, Cr = 130 (dCr = 2):
+    //   R = 100 + ((91881 * 2 + 32768) >> 16) = 100 + (216530 >> 16) = 103 (exact 2.804);
+    //   G = 100 + ((-46802 * 2 + 32768) >> 16) = 100 + (-60836 >> 16) = 99 (exact -1.428);
+    //   B = 100.
+    assert_eq!(ycbcr_to_rgb(100, 128, 130), [103, 99, 100]);
+}
+
+#[test]
 fn channels_clamp_at_both_ends() {
     // Y = 255, Cb = 255: B = 255 + ((116130 * 127 + 32768) >> 16) = 255 + 225, clamped to 255;
     // R and G: G = 255 + ((-22554 * 127 + 32768) >> 16) = 255 - 44 = 211.

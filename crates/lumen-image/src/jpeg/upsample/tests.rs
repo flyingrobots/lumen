@@ -75,10 +75,11 @@ fn doubling_both_ways_filters_rows_then_columns() {
 
 #[test]
 fn doubling_both_ways_rounds_with_eight_left_and_seven_right() {
-    // One row [0, 1]: v = [0, 4]. Sample 0 right: (0 + 4 + 7) >> 4 = 0 (exact 0.25);
-    // sample 1 left: (12 + 0 + 8) >> 4 = 1 (exact 0.75). Both output rows are the same.
-    let output = upsample(&plane(2, 1, &[0, 1]), Subsampling::Both).unwrap();
-    assert_eq!(output, plane(4, 2, &[0, 0, 1, 1, 0, 0, 1, 1]));
+    // One row [0, 2]: v = 4 * [0, 2] = [0, 8] in both output rows, and the exact values are 0,
+    // 0.5, 1.5, 2: sample 0 right is (0 + 8 + 7) >> 4 = 0, a half rounded down; sample 2 left is
+    // (24 + 0 + 8) >> 4 = 2, a half rounded up. The opposite of 4:2:2's alternation (above).
+    let output = upsample(&plane(2, 1, &[0, 2]), Subsampling::Both).unwrap();
+    assert_eq!(output, plane(4, 2, &[0, 0, 2, 2, 0, 0, 2, 2]));
 }
 
 #[test]
