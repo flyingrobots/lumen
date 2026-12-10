@@ -165,6 +165,13 @@ part was built.
   defines reusable graphics evaluation, integrators included; Lumen supplies inputs, selects
   contracts, schedules work and records results. Debug views and image decoding stay in Lumen.
   Nothing is built yet: the diffuse integrators are still Lumen's. (flyingrobots/lumen#275.)
+- **The scene file, decided** ([ADR 0018](docs/adr/0018-scene-file.md)): `lumen-scene/1` is
+  JSON; every fixed-point number is a decimal token converted from its text by Bunny's
+  `bunny-decimal-q32-32/1`, never through a float; meshes and textures are named by paths confined
+  to the scene file's directory, or by built-in asset name; the command reads the files and the
+  library receives bytes; triangles, texels, pixels and samples have limits. Separate from Geordi's
+  `geordi-ray-traced-scene/1` (flyingrobots/lumen#6). Nothing is built yet.
+  (flyingrobots/lumen#186; built by #212 to #215.)
 - **The command's interface, decided** ([ADR 0015](docs/adr/0015-command-interface.md)): a job
   file in, an output directory, versioned JSON Lines on standard output and on standard error, and
   published JSON Schemas; the key-value report is to be retired. Nothing is built yet.
