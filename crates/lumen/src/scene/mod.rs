@@ -6,8 +6,10 @@
 //! Building it prepares everything a ray needs, so tracing allocates nothing: Bunny's
 //! `TraceTriangle` and `TriangleSurface` per triangle, and the bounding volume hierarchy (see
 //! [`Scene::new`]), and the scene's content identity ([`SceneContentId`], ADR 0005). What a built
-//! scene holds can be counted on request ([`Scene::statistics`], ADR 0008). The built-in
-//! reference scene is in [`crate::reference`].
+//! scene holds can be counted on request ([`Scene::statistics`], ADR 0008). An
+//! [`OwnedSceneSpec`] holds the same parts as a [`SceneSpec`] in buffers of its own, for a
+//! function that builds them and returns them ([`Scene::from_owned`]). The built-in reference
+//! scene is in [`crate::reference`].
 
 use bunny_geom::FixedAabb3;
 use bunny_linalg::{FixedUnitVec3, FixedVec3};
@@ -21,6 +23,7 @@ use crate::schedule::widen;
 
 mod content_id;
 mod error;
+mod owned;
 mod primitive_index;
 mod statistics;
 mod tracer;
@@ -31,6 +34,7 @@ mod tests;
 
 pub use content_id::{SceneContentId, SCENE_CONTENT_ENCODING};
 pub use error::{SceneBuffer, SceneError};
+pub use owned::OwnedSceneSpec;
 pub use primitive_index::PrimitiveIndex;
 pub use statistics::{
     SceneMemory, SceneStatistics, StatisticsError, TreeStatistics, LEAF_SIZE_BUCKETS, TREE_BUILDER,
