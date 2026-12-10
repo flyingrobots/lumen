@@ -17,7 +17,7 @@ Every item `crates/lumen/src/lib.rs` re-exports, by what it is for; a test
 
 | Family | Items |
 | --- | --- |
-| Scenes | `Scene` (with `Scene::bounds`, the tree's root box, and `Scene::material_index`), `SceneSpec`, `CameraPlacement`, `Lighting`, `SceneError`, `SceneBuffer`, `SceneContentId`, `SCENE_CONTENT_ENCODING`, `PrimitiveIndex` |
+| Scenes | `Scene` (with `Scene::bounds`, the tree's root box, and `Scene::material_index`), `SceneSpec`, `OwnedSceneSpec` (the same parts, owned: `as_spec` lends them as a `SceneSpec`, and `Scene::from_owned` builds from it), `CameraPlacement`, `Lighting`, `SceneError`, `SceneBuffer`, `SceneContentId`, `SCENE_CONTENT_ENCODING`, `PrimitiveIndex` |
 | Ray queries | `Tracer`, `CountingTracer` (the same queries, also returning Bunny's `TraversalCounts`), `Hit`, `TraceError`, `FAR` |
 | Built-in scenes | `BuiltinScene`, `BuiltinSceneError`, `ParseSceneError`, `reference_scene`, `REFERENCE_SCENE_ID`, `fixed_point_scene`, `FIXED_POINT_SCENE_ID`, `canyon_scene`, `CANYON_SCENE_ID`, and the modules `reference`, `scenes` and `mesh` |
 | Image size and pixels | `ImageSize`, `SizeError`, `MAX_DIMENSION`, `MAX_PIXELS`, `Rgba8Image`, `LengthError` |
@@ -32,7 +32,7 @@ Every item `crates/lumen/src/lib.rs` re-exports, by what it is for; a test
 ## The library's API is the crate root
 
 Every type and function a front end, a `Tracer` or a
-test needs is re-exported there: scene building (`Scene`, `SceneSpec`, `CameraPlacement`,
+test needs is re-exported there: scene building (`Scene`, `SceneSpec`, `OwnedSceneSpec`, `CameraPlacement`,
 `Lighting`, `reference_scene`, `fixed_point_scene`, `canyon_scene`, and `BuiltinScene`, the registry of
 named scenes with their identities that the command's `--scene` reads), rendering (`render`, `render_scheduled`, `render_traced`,
 `render_traced_with_run` and `render_traced_with_traversal`, which also return what the workers
@@ -81,7 +81,10 @@ byte in [ADR 0005](../adr/0005-scene-content-identity.md), and a test rebuilds i
 from that table. `RenderProvenance` takes it from the scene, so provenance can no longer
 describe a different scene under the same name. The built-in scenes' digests are golden
 values in `crates/lumen/tests/golden/mod.rs`, beside their image hashes, and one more, for a
-one-triangle scene, was computed outside lumen with Python's `hashlib`.
+one-triangle scene, was computed outside lumen with Python's `hashlib`. A scene built from an
+`OwnedSceneSpec` (`Scene::from_owned`) is the scene `Scene::new` builds from its `as_spec`
+borrow, with the same identity; a test holds the reference scene's owned parts to its golden
+digest.
 
 ## A scene can be counted
 
