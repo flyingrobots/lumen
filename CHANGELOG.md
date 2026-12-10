@@ -161,6 +161,13 @@ part was built.
   `4k-fixed-point`, `canyon`, `4k-canyon`, `test`, `nondeterminism`, `clippy-bans`,
   `doc-links`, `help`) over the container runner. (flyingrobots/lumen#17, #23, #25, #40, #104,
   #115.)
+- **The animation determinism contract, proposed**
+  ([ADR 0019](docs/adr/0019-animation-determinism.md)): frame N of a Motion animation is a pure function of the animation and N, the same bytes alone,
+  in any order and at any thread count; a tick is a frame at an exact rational rate; one seed for
+  every frame; the digests `lumen-animation-content/1`, with its byte table and a worked example,
+  and `lumen-animation-image/1`; errors, never clamps; GIF bytes that depend on each frame alone.
+  It records the maintainer's decisions on the `lumen-motion` crate and command, the time model
+  and the GIF palette. Nothing is built yet. (flyingrobots/lumen#58.)
 - **All graphics in Bunny, decided** ([ADR 0016](docs/adr/0016-graphics-in-bunny.md)): Bunny
   defines reusable graphics evaluation, integrators included; Lumen supplies inputs, selects
   contracts, schedules work and records results. Debug views and image decoding stay in Lumen.

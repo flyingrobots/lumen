@@ -53,6 +53,7 @@ sections, never rewrites.
 | [0012](adr/0012-image-decoding.md) | Image decoding lives in a dependency-free `lumen-image` crate | accepted |
 | [0015](adr/0015-command-interface.md) | The command's interface: job files in, JSON Lines out, published schemas | accepted (recorded 2026-11-15) |
 | [0016](adr/0016-graphics-in-bunny.md) | All graphics in Bunny, the integrators included | accepted (2026-11-17) |
+| [0019](adr/0019-animation-determinism.md) | The animation determinism contract: pure frames, ticks as frames, the animation digests, GIF bytes | proposed; three parts decided 2026-12-10 |
 
 ## Measurement records
 
