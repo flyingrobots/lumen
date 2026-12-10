@@ -141,7 +141,7 @@ Illustrative; the doc example of `parse_json` is the tested form._
 | An object | Keeps its members in document order; a key it already has, compared after decoding, is refused at the second key's opening quote (`DuplicateKey`), although RFC 8259 allows it |
 | The bytes | Must be UTF-8 with no byte order mark; a UTF-16 document or an invalid sequence is refused |
 | Anything after the value but white space | Refused |
-| Input longer than `max_bytes` | Refused (`TooLarge`) before any byte is read, at the first byte past the limit |
+| Input longer than `max_bytes` | Refused (`TooLarge`) before any byte is read, at offset 0, line 1, column 1 whatever the input holds |
 | A container nested deeper than `max_depth` | Refused (`TooDeep`) at its opening bracket, before anything is stored for it |
 
 _Table 2. What the reader accepts and refuses. Refusals not named here are `UnexpectedEnd`,
@@ -156,7 +156,8 @@ per level, so a depth above `JSON_MAX_DEPTH_CEILING` (1 024) is refused with a `
 A refusal is a `JsonError`: its `kind()` (a `JsonErrorKind`, `#[non_exhaustive]`), a byte
 `offset()` from 0, and a `line()` and `column()` from 1. A line ends at each line feed, so a
 carriage return is a character of its line; a column counts characters, not bytes. An error at
-the end of the input has the input's length as its offset. Its text names the place first:
+the end of the input has the input's length as its offset, and a `TooLarge` error is always at
+offset 0, line 1, column 1. Its text names the place first:
 `line 1, column 4: byte 0x5D where a value was expected`.
 
 The evidence is rows R-JSON-1 to R-JSON-4 of the

@@ -19,8 +19,9 @@ enum Frame {
 /// it; anything after it is refused. A number is kept as written once it is checked against the
 /// grammar. A string's escapes are decoded, and the escape of a surrogate that is not half of a
 /// pair is refused. An object keeps its members in document order and refuses a key it already
-/// has, compared after decoding. The input is checked against the size limit before anything is
-/// read, and each container against the depth limit before anything is stored for it. The tree
+/// has, compared after decoding. The input's length is checked against the size limit before any
+/// byte is read, and an input over it is refused at offset 0, line 1, column 1; each container is
+/// checked against the depth limit before anything is stored for it. The tree
 /// is built with an explicit stack of at most `limits.max_depth()` frames, so no input recurses.
 /// [`JSON_READER_ID`](crate::JSON_READER_ID) names this contract.
 ///
@@ -42,7 +43,8 @@ enum Frame {
 pub fn parse_json(bytes: &[u8], limits: JsonLimits) -> Result<JsonValue, JsonError> {
     if bytes.len() > limits.max_bytes() {
         let kind = JsonErrorKind::TooLarge { length: bytes.len(), limit: limits.max_bytes() };
-        return Err(JsonError::at(bytes, limits.max_bytes(), kind));
+        // The fault is the whole input, so its position is the start: offset 0 reads no byte.
+        return Err(JsonError::at(bytes, 0, kind));
     }
     let mut scan = Scanner::new(bytes);
     let mut stack: Vec<Frame> = Vec::new();

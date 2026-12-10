@@ -9,8 +9,8 @@ use core::fmt;
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum JsonErrorKind {
-    /// The input is longer than the size limit. The position is that of the first byte past it;
-    /// nothing was read.
+    /// The input is longer than the size limit. The position is always offset 0, line 1,
+    /// column 1, since the fault is the whole input; no byte of it was read.
     TooLarge {
         /// The input's length in bytes.
         length: usize,
@@ -59,7 +59,8 @@ pub enum JsonErrorKind {
 /// The position is a byte offset, a line and a column, all pointing at the same place. Lines
 /// and columns start at 1; a line ends at each line feed; a column counts characters (Unicode
 /// scalar values) from the start of its line, so a character of several bytes is one column.
-/// The offset of an error at the end of the input is the input's length.
+/// The offset of an error at the end of the input is the input's length, and a
+/// [`JsonErrorKind::TooLarge`] error is at offset 0, line 1, column 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JsonError {
     kind: JsonErrorKind,
