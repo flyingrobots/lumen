@@ -342,7 +342,8 @@ mod schema;
 pub(crate) use schema::{validate, Schema};
 
 /// The committed schema of every line on standard output.
-pub(crate) const MESSAGE_SCHEMA: &str = include_str!("../../../../schemas/lumen-message-1.schema.json");
+pub(crate) const MESSAGE_SCHEMA: &str =
+    include_str!("../../../../schemas/lumen-message-1.schema.json");
 
 /// The message types the command prints, written out here from ADR 0015 rather than read from
 /// the schema or the command, so that a line of any other type fails.
@@ -370,7 +371,11 @@ pub(crate) fn messages(stdout: &str) -> Vec<Json> {
         .map(|line| {
             let value = parse(line).unwrap_or_else(|error| panic!("{error}: {line:?}"));
             assert!(matches!(value, Json::Object(_)), "not an object: {line}");
-            assert_eq!(value.get("schema"), Some(&Json::String("lumen-message/1".into())), "{line}");
+            assert_eq!(
+                value.get("schema"),
+                Some(&Json::String("lumen-message/1".into())),
+                "{line}"
+            );
             let kind = value.str("type");
             assert!(MESSAGE_TYPES.contains(&kind), "unknown type {kind:?}: {line}");
             let errors = validate(&schema, &value);

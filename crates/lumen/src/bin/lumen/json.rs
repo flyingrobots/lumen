@@ -42,7 +42,8 @@ impl Object {
         self
     }
 
-    /// The members, in order.
+    /// The members, in order. Only the tests read an object back.
+    #[cfg(test)]
     pub(crate) fn members(&self) -> &[(String, Value)] {
         &self.0
     }

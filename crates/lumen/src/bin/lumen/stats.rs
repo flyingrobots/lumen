@@ -55,7 +55,10 @@ fn lights_and_camera(object: Object, scene: &Scene) -> Object {
     });
     let camera = scene.camera();
     object
-        .with("light", Object::new().with("sun", sun).with("sky", channels(lighting.sky.radiance())))
+        .with(
+            "light",
+            Object::new().with("sun", sun).with("sky", channels(lighting.sky.radiance())),
+        )
         .with(
             "camera",
             Object::new()

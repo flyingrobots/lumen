@@ -93,9 +93,10 @@ fn the_timings_line_is_whole_microseconds() {
 #[test]
 fn a_time_saturates_exactly_past_u64_max_microseconds() {
     let at = Duration::from_micros(u64::MAX);
+    let one = Duration::from_micros(1);
     assert_eq!(micros(at), u64::MAX);
-    assert_eq!(micros(at - Duration::from_micros(1)), u64::MAX - 1);
-    assert_eq!(micros(at + Duration::from_micros(1)), u64::MAX);
+    assert_eq!(micros(at.checked_sub(one).expect("below")), u64::MAX - 1);
+    assert_eq!(micros(at.checked_add(one).expect("a Duration holds it")), u64::MAX);
     assert_eq!(micros(Duration::MAX), u64::MAX);
 }
 

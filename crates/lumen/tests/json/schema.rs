@@ -88,16 +88,16 @@ pub(crate) fn validate(schema: &Schema, instance: &Json) -> Vec<String> {
 }
 
 fn type_matches(name: &str, instance: &Json) -> bool {
-    match (name, instance) {
+    matches!(
+        (name, instance),
         ("null", Json::Null)
-        | ("boolean", Json::Bool(_))
-        | ("integer", Json::Integer(_))
-        | ("number", Json::Integer(_) | Json::Number(_))
-        | ("string", Json::String(_))
-        | ("array", Json::Array(_))
-        | ("object", Json::Object(_)) => true,
-        _ => false,
-    }
+            | ("boolean", Json::Bool(_))
+            | ("integer", Json::Integer(_))
+            | ("number", Json::Integer(_) | Json::Number(_))
+            | ("string", Json::String(_))
+            | ("array", Json::Array(_))
+            | ("object", Json::Object(_))
+    )
 }
 
 fn integer(value: &Json) -> i128 {

@@ -42,16 +42,15 @@ pub(crate) fn version(lumen: &str, bunny: &str) -> Object {
 /// order, each key with its hyphen written as an underscore, the size as `width` and `height`,
 /// and an unnamed scene as `null`.
 pub(crate) fn provenance(provenance: &RenderProvenance) -> Object {
-    provenance.fields().into_iter().fold(message("provenance"), |object, (name, value)| {
-        match value {
-            ProvenanceValue::Identity(identity) => object.with(member(name), identity),
-            ProvenanceValue::Unnamed => object.with(member(name), Value::Null),
-            ProvenanceValue::Content(content) => object.with(member(name), content.to_string()),
-            ProvenanceValue::Size(size) => {
-                object.with("width", size.width()).with("height", size.height())
-            }
-            ProvenanceValue::Number(number) => object.with(member(name), number),
+    provenance.fields().into_iter().fold(message("provenance"), |object, (name, value)| match value
+    {
+        ProvenanceValue::Identity(identity) => object.with(member(name), identity),
+        ProvenanceValue::Unnamed => object.with(member(name), Value::Null),
+        ProvenanceValue::Content(content) => object.with(member(name), content.to_string()),
+        ProvenanceValue::Size(size) => {
+            object.with("width", size.width()).with("height", size.height())
         }
+        ProvenanceValue::Number(number) => object.with(member(name), number),
     })
 }
 

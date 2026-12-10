@@ -31,8 +31,8 @@ use lumen::{
     render_traced_with_traversal, render_view, BuiltinScene, ImageSize, RenderProvenance,
     RenderSettings, Schedule, View, BUNNY_REV, MAX_THREADS,
 };
-use publish::Disk;
 use messages::{emit, Outcome, Times};
+use publish::Disk;
 
 fn main() -> ExitCode {
     match command(std::env::args_os().skip(1)) {
