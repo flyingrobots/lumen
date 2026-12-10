@@ -6,12 +6,16 @@ for how it works, [how Lumen renders](docs/explanation.md).
 
 ## What you are changing
 
-Lumen is two targets in one crate, `crates/lumen`. The library renders: it takes a scene, a size,
-settings and a thread count, and returns an image whose bytes depend only on the first three. The
-`lumen` command (`src/bin/lumen/`) is a front end: it parses arguments, reads the clock, asks the
-host for a thread count, writes files and prints. Everything outside the library's arguments
-stays in the command ([library reference](docs/reference/library.md#the-library-touches-nothing-outside-its-arguments)).
-`xtask` holds the repository's own checks.
+Lumen is two targets in one crate, `crates/lumen`, and the image decoders in a second crate,
+`crates/lumen-image`. The library renders: it takes a scene, a size, settings and a thread count,
+and returns an image whose bytes depend only on the first three. The `lumen` command
+(`src/bin/lumen/`) is a front end: it parses arguments, reads the clock, asks the host for a
+thread count, writes files and prints. Everything outside the library's arguments stays in the
+command ([library reference](docs/reference/library.md#the-library-touches-nothing-outside-its-arguments)).
+`lumen-image` decodes image files to bytes with no dependency and no float
+([ADR 0012](docs/adr/0012-image-decoding.md)); `lumen` depends on it, so it is in the
+deterministic core and every gate reads it as it reads `lumen`. `xtask` holds the repository's
+own checks.
 
 | Concern | Where | Notes |
 | --- | --- | --- |
@@ -23,6 +27,7 @@ stays in the command ([library reference](docs/reference/library.md#the-library-
 | The built-in scenes' content | `crates/lumen/src/reference/`, `scenes/`, `mesh/`, `builtin_scene.rs`; the meshes in `assets/` | [scene reference](docs/reference/scenes.md) |
 | The command | `crates/lumen/src/bin/lumen/` | [command reference](docs/reference/cli.md) |
 | Golden values | `crates/lumen/tests/golden/mod.rs` | below |
+| Image decoding: the zlib (inflate) decoder | `crates/lumen-image/src/inflate.rs`, `inflate/`; the corpus in `crates/lumen-image/tests/corpus/` ([README](crates/lumen-image/tests/corpus/README.md)) | ADR 0012; flyingrobots/lumen#195 |
 | Gates | `xtask/`, `clippy.toml`, `deny.toml`, `.github/workflows/` | ADR 0006 |
 
 ## Promises a change can break
@@ -201,9 +206,37 @@ pages; link to the record.
 the five `Determinism / ...` jobs (each platform's whole test suite in both profiles, and the
 WebAssembly job above).
 
+### A change that cannot affect the build
+
+A pull request that changes only `.gitignore` files, at the root or at any depth, builds and
+tests nothing, and its required checks still report. Git reads `.gitignore` for untracked files
+alone and CI checks out tracked files only, so the checkout, the build and every test are the
+same with or without the change. Each workflow has a job (`CI / changes`, `Gates / changes`)
+that lists the pull request's changed paths (`git diff --no-renames --name-only HEAD^1 HEAD` on
+the merge commit GitHub tests; `--no-renames` lists a renamed file's old path as well as its new
+one) and gives them to `scripts/build-relevant.sh`, which answers `build=false` only when there is
+at least one path and every one is a `.gitignore`. What that answer does:
+
+| Job | On `build=false` | What GitHub reports |
+|---|---|---|
+| `fmt, clippy` | the job is skipped | skipped, which a required check accepts |
+| `Determinism / Linux x86-64`, `Linux aarch64`, `macOS aarch64`, `Windows x86-64` | the job starts, prints that nothing was built and skips its checkout and test steps | success |
+| `Determinism / WebAssembly (wasm32-wasip1, Node)` | the job is skipped | skipped, which a required check accepts |
+| `Signal / coverage` | the job is skipped | skipped |
+| the five `Gates / ...` jobs | nothing: they always run | their own result |
+
+The four matrix jobs skip their steps and not themselves because GitHub evaluates a job's `if`
+before it applies the matrix: a matrix job skipped as a whole reports once, under its unexpanded
+name, and the four required checks would never report. Any other answer builds and tests
+everything: a changed path that is not a `.gitignore` (`.gitattributes` included, since it can
+change the bytes of a checkout), a push to `main`, a `changes` job that failed, or no answer at
+all. To add a path to the list, change `is_gitignore` in the script and say here why the path
+cannot reach the build.
+
 ### The supply-chain, size, link and coverage jobs
 
-`.github/workflows/gates.yml` runs six jobs on every pull request:
+`.github/workflows/gates.yml` runs six jobs on every pull request (`Signal / coverage` is skipped
+for [a change that cannot affect the build](#a-change-that-cannot-affect-the-build)):
 
 | Job | What it checks | Fails when |
 |---|---|---|
@@ -253,7 +286,10 @@ that:
 - is merged with a merge commit (the only method allowed).
 
 `main` cannot be deleted or force-pushed. `Gates / doc links` and `Signal / coverage` run on
-every pull request but are not required.
+every pull request but are not required. A pull request that changes only `.gitignore` files
+passes the ten required checks without building or testing anything
+([a change that cannot affect the build](#a-change-that-cannot-affect-the-build)), and
+`Signal / coverage` is skipped for it.
 
 Each pull request adds a line to `CHANGELOG.md` under `Unreleased` and updates the documentation
 of whatever it changes: the reference page, the explanation, the evidence map, an ADR. Commit

@@ -100,6 +100,15 @@ part was built.
 - **The image hash and the PNG**: `sha256:` and the lowercase hex SHA-256 of the raw RGBA8 bytes
   (ADR 0009), with Lumen's own SHA-256; a PNG encoder with stored deflate blocks, whose bytes are
   a fixed function of the pixels (`write_png`, `png_len`). (flyingrobots/lumen#2.)
+- **Image decoding, `lumen-image`** (ADR 0012): a workspace crate with no dependency and no
+  float, inside the deterministic core, that `lumen` depends on. `inflate_zlib` and
+  `inflate_zlib_chunks` (a stream split across slices, as PNG's `IDAT` chunks split it)
+  decompress a zlib stream (RFC 1950 and 1951: stored, fixed- and dynamic-Huffman blocks, the
+  Adler-32 check) into at most the caller's `OutputLimit`, never allocating past it, and refuse
+  every malformed stream with a typed `InflateError` and its byte offset; `INFLATE_ID` is
+  `lumen-zlib-inflate/1`. Tested against a committed corpus of 22 streams from an independent
+  encoder, every truncation and header corruption, and streams built bit by bit for each
+  refusal. (flyingrobots/lumen#195.)
 - **Tests**: hand-derived radiance, shadows against exact geometry, every ray and every sample
   against brute force and an independent composition, order independence, counts against
   oracles other than the counting code, golden image hashes and content digests (one value for
@@ -115,7 +124,11 @@ part was built.
   `Gates / doc links` and `Signal / coverage`. The WebAssembly job runs the library's unit
   tests, `tests/render.rs`, `library.rs`, `fixed_point/`, `generated.rs`, `smooth.rs` and
   `statistics.rs`, and the canyon's golden test on its own; the tests that start threads or
-  processes run on the native jobs only. (flyingrobots/lumen#23, #25, #163.)
+  processes run on the native jobs only. A pull request that changes only `.gitignore` files
+  builds and tests nothing, since git reads them for untracked files alone, and its required
+  checks still report
+  ([CONTRIBUTING](CONTRIBUTING.md#a-change-that-cannot-affect-the-build)).
+  (flyingrobots/lumen#23, #25, #163; pull request #278.)
 - **Nondeterminism bans** (ADR 0006): `clippy.toml` bans the clock, sleeping, the core count,
   thread spawning, hash maps, every stable item of `std::env`, `fs`, `process` and `net`, floats
   (also as `c_double` and `c_float` of `core::ffi` and `std::os::raw`; the scan also names `f16`
@@ -157,15 +170,23 @@ part was built.
   `4k-fixed-point`, `canyon`, `4k-canyon`, `test`, `nondeterminism`, `clippy-bans`,
   `doc-links`, `help`) over the container runner. (flyingrobots/lumen#17, #23, #25, #40, #104,
   #115.)
+- **All graphics in Bunny, decided** ([ADR 0016](docs/adr/0016-graphics-in-bunny.md)): Bunny
+  defines reusable graphics evaluation, integrators included; Lumen supplies inputs, selects
+  contracts, schedules work and records results. Debug views and image decoding stay in Lumen.
+  Nothing is built yet: the diffuse integrators are still Lumen's. (flyingrobots/lumen#275.)
 - **The command's interface, decided** ([ADR 0015](docs/adr/0015-command-interface.md)): a job
   file in, an output directory, versioned JSON Lines on standard output and on standard error, and
   published JSON Schemas; the key-value report is to be retired. Nothing is built yet.
   (flyingrobots/lumen#218; built by #219 to #222.)
-- **Documentation**: the README as a short router, a [tutorial](docs/tutorial.md), the command,
-  library and scene references, an [explanation](docs/explanation.md) ending in a
-  requirement-to-evidence map, a how-to for measuring render time, a
-  [contributor guide](CONTRIBUTING.md), an [index](docs/README.md), ADRs 0001 to 0009 and dated
-  measurement records in `docs/measurements/`. (flyingrobots/lumen#5, #25, #39, #40, #57.)
+- **Documentation**: the README as a short router, opening with a rendered picture of the reference
+  scene and showing Fixed Point and the canyon beside the command and image hash of each (three
+  1280 by 720, 64 samples per pixel renders in `docs/images/`, lossless re-encodings of the PNGs
+  `lumen` writes, 2.98 MB in all, kept out of every Git filter by `.gitattributes`), a
+  [tutorial](docs/tutorial.md), the command, library and scene references, an
+  [explanation](docs/explanation.md) ending in a requirement-to-evidence map, a how-to for
+  measuring render time, a [contributor guide](CONTRIBUTING.md), an [index](docs/README.md), ADRs
+  0001 to 0009 and dated measurement records in `docs/measurements/`. (flyingrobots/lumen#5, #25,
+  #39, #40, #57, #180.)
 - **ADR 0012** ([image decoding](docs/adr/0012-image-decoding.md)): PNG and JPEG are decoded by
   Lumen's own float-free code in a dependency-free `lumen-image` crate, with the supported and
   refused features of each format stated. The crate is built by #195 to #199.
