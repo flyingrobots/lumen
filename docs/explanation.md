@@ -303,9 +303,11 @@ The rules beyond the RFCs:
   Adler-32 mismatch, bytes after the trailer, the limit) and the byte offset where it was found.
   A truncated stream is reported at its own length, the first byte missing.
 - **Strict where RFC 1951 is loose**: a preset dictionary is refused by name; a distance is
-  checked against the window the header declares as well as the bytes decoded; an incomplete
-  Huffman code is refused except the two shapes the RFC and zlib allow (one code of one bit, and
-  no distance code at all); bytes after the trailer are an error.
+  checked against the window the header declares as well as the bytes decoded, which zlib's
+  default decoder does not do, so a stream whose header understates its window is refused here
+  although zlib decodes it; an incomplete Huffman code is refused except the two shapes the RFC
+  and zlib allow (one code of one bit, and no distance code at all); bytes after the trailer are
+  an error.
 - **No panic and no read outside the input** on any stream: indexing is checked and every
   arithmetic step is bounded by the alphabets' sizes.
 

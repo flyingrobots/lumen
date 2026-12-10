@@ -1,6 +1,8 @@
 //! Size class: small. Every stream of the committed corpus (`corpus/README.md`) decodes to the
 //! bytes its encoder was given: whole, split into chunks at any boundary, and under an output
-//! limit that is exactly enough, with one byte less refused.
+//! limit that is exactly enough, with one byte less refused. One stream from the same encoder,
+//! with its header rewritten to declare a smaller window than it uses, is refused although zlib
+//! decodes it.
 //!
 //! Oracle: an independent encoder. The corpus's `.raw` files are the inputs that `CPython`'s
 //! zlib (or, for two shapes zlib cannot make, a bit writer checked against `zlib.decompress`)
@@ -84,4 +86,32 @@ fn a_decoded_corpus_stream_holds_no_capacity_beyond_its_limit() {
             assert!(capacity <= limit, "{}: capacity {capacity} over limit {limit}", case.name);
         }
     }
+}
+
+/// The declared window is checked where zlib's default decoder does not check it: zlib 1.2.12
+/// compressed `abcdefgh`, 300 zeros and `abcdefgh` (316 bytes) into `78 da ...`, whose one fixed
+/// block holds 9 literals, two runs of zeros at distance 1, a literal `a` and a match of
+/// length 7 at distance 308. Only the header is rewritten, to `08 d7` (`CINFO` 0, a 256-byte
+/// window, `FCHECK` recomputed); the header is outside the Adler-32, so the trailer still holds.
+/// The match's last bit is in byte 18, where the refusal is reported.
+///
+/// Oracle: RFC 1950's window field, read strictly, and zlib for the stream's bytes. zlib
+/// decodes the stream, with `CPython` 3.9.6 and zlib 1.2.12 (`python3 -I`, `import zlib`):
+///
+/// ```text
+/// >>> s = bytes.fromhex("08d74b4c4a4e494d4bcf60180544834468980100e4a90649")
+/// >>> zlib.decompress(s) == b"abcdefgh" + bytes(300) + b"abcdefgh"
+/// True
+/// ```
+#[test]
+fn a_stream_zlib_decodes_whose_match_reaches_past_its_declared_window_is_refused() {
+    let stream = [
+        0x08, 0xd7, 0x4b, 0x4c, 0x4a, 0x4e, 0x49, 0x4d, 0x4b, 0xcf, 0x60, 0x18, 0x05, 0x44, 0x83,
+        0x44, 0x68, 0x98, 0x01, 0x00, 0xe4, 0xa9, 0x06, 0x49,
+    ];
+
+    let refused = inflate_zlib(&stream, OutputLimit::new(316)).unwrap_err();
+
+    let kind = InflateErrorKind::DistanceBeyondWindow { distance: 308, window: 256 };
+    assert_eq!((refused.kind(), refused.offset()), (&kind, 18), "{refused}");
 }

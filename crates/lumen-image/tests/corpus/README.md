@@ -105,3 +105,19 @@ _Table 3. The suites that read the corpus. Each compares the decoder with the in
 encoder's input or with RFC 1950's header rules._
 
 A change to a corpus file changes its SHA-256 in this README, in `corpus.table` and in a review.
+
+## A stream zlib decodes and Lumen refuses
+
+The decoder checks each distance against the window the header declares, which zlib's default
+decoder does not (only a zlib built with `INFLATE_STRICT` does). So one stream from the same
+encoder sits outside the corpus, in `tests/decode.rs`: zlib 1.2.12's level-9 compression of
+`abcdefgh`, 300 zeros and `abcdefgh`, with its header rewritten from `78 da` to `08 d7` (a 256-byte
+window). Its one match reaches back 308 bytes. Lumen refuses it with `DistanceBeyondWindow` at
+byte 18; CPython 3.9.6 with zlib 1.2.12 decodes it:
+
+```text
+$ python3 -I -c 'import zlib; s = bytes.fromhex("08d74b4c4a4e494d4bcf60180544834468980100e4a90649"); print(zlib.ZLIB_RUNTIME_VERSION, zlib.decompress(s) == b"abcdefgh" + bytes(300) + b"abcdefgh")'
+1.2.12 True
+```
+
+_Listing 1. zlib decodes the stream that `tests/decode.rs` expects to be refused._
