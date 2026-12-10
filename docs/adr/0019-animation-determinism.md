@@ -83,9 +83,8 @@ directly, over many orders (flyingrobots/lumen#73).
 
 Every frame of an animation is rendered with the animation's one seed, from its one
 `RenderSettings`. The noise pattern is then the same in every frame, which also compresses better
-in a GIF. A seed per frame (the seed folded with the frame
-index, for instance) is a possible later option under an identity of its own; it is not the
-default.
+in a GIF. A seed per frame (the seed folded with the frame index, for instance) is a possible
+later option under an identity of its own; it is not the default.
 
 ### Identities
 
@@ -130,11 +129,11 @@ length or follows the count that gives it, so the stream decodes from the front.
 
 Each frame's identity is the one `Scene::content_id` returns, under the scene content encoding in
 force; that is `lumen-scene-content/2` (ADR 0005) when this is written, and ADR 0011 plans a
-version 3. The scene encoding's version is inside each frame's digest, so a new scene encoding
-changes every animation's content digest. The rate is reduced first, so `50/2` and `25/1` encode
-alike. Not included, as in ADR 0005: the thread count and band height, which change no pixel; the
-animation's human-readable name; and the contract identities and Bunny commit, which are
-provenance fields of their own.
+version 3. Each frame's digest is taken over a stream that starts with the scene encoding's
+version, so a new scene encoding changes every animation's content digest. The rate is reduced
+first, so `50/2` and `25/1` encode alike. Not included, as in ADR 0005: the thread count and band
+height, which change no pixel; the animation's human-readable name; and the contract identities
+and Bunny commit, which are provenance fields of their own.
 
 **Worked example.** Two frames of a one-triangle scene at 16 by 9 pixels, 4 samples per pixel,
 seed 0, 25 fps. Frame 0 is the scene of
@@ -177,9 +176,10 @@ stream's length, and the animation's digest below without its `sha256:` prefix._
 | The animation's content | `sha256:2816e4bb3508b3d1a06905fb9744f5ab90f08c0ae26a759ee77a4dae53330f64` |
 | The same, frames swapped | `sha256:433b8483debc5235fd8f34f72311cb3390bc99743ac8b25041c8593f08972acf` |
 
-_Table 4. The worked example's digests, computed with Python's `hashlib` and checked with
-`shasum -a 256`. Frame 0's is the golden Lumen already checks, so the scene half of the script
-agrees with Lumen's encoder; swapping the frames changes the animation's digest._
+_Table 4. The worked example's digests, computed with Python's `hashlib`; the animation's 129
+bytes were also hashed with `shasum -a 256`, which agrees. Frame 0's is the golden Lumen already
+checks, so the scene half of the script agrees with Lumen's encoder; swapping the frames changes
+the animation's digest._
 
 #### `lumen-animation-image/1`
 
@@ -191,8 +191,7 @@ digest names pictures only together with their size, which the content digest ca
 ### Errors, not clamps
 
 A frame whose triangles leave the trace domain, or whose camera or light Bunny refuses, is a typed
-error that names the frame and, where one is to blame, the object. Nothing is clamped or skipped
-silently: an animation either produces every frame it promises or says which one it could not.
+error that names the frame and, where one is to blame, the object. Nothing is clamped silently.
 
 ### GIF bytes
 
@@ -228,7 +227,7 @@ that the encoder and Lumen's SHA-256 are not checked only against themselves.
 | Point | Enforced by |
 | --- | --- |
 | Purity | flyingrobots/lumen#66 (`scene_at(&self, …)`, the call-counting mutation), flyingrobots/lumen#82 (a memoising `pose_at` fails a seeded random-order test), flyingrobots/lumen#73 (an impure wrapper turns the order test red) |
-| Time | flyingrobots/lumen#61 (decided), flyingrobots/lumen#66 (`FrameRate` reduced and checked), flyingrobots/lumen#81 (the timeline and its durations) |
+| Time | flyingrobots/lumen#66 (`FrameRate` reduced, a zero numerator or denominator refused), flyingrobots/lumen#81 (integer start ticks from hand-derived tables, a zero duration refused) |
 | Frame independence | flyingrobots/lumen#73 (random orders, 1 and 4 threads, band heights 1 and 8, native and `wasm32-wasip1`), flyingrobots/lumen#64 (`--frame 7` equals frame 7 of the run), flyingrobots/lumen#65 (a one-frame GIF equals that frame of the full GIF) |
 | One seed | flyingrobots/lumen#66 (`render_frame` takes one `RenderSettings`), flyingrobots/lumen#62 (the content encoding has one seed field) |
 | Identities | flyingrobots/lumen#62 (both digests, the by-hand encoding test, one-field-changed cases, the frame-count mutation) |
@@ -242,8 +241,8 @@ content encoding has room for a second seed._
 
 ## Consequences
 
-- Random access is free: any frame, or any range, can be rendered without its predecessors, and
-  frames can be rendered on several machines and compared by hash.
+- Any frame, or any range, can be rendered without its predecessors, and frames rendered on
+  several machines can be compared by hash.
 - A change to the scene content encoding, the size, the settings, the rate, the frame count or any
   frame's scene changes the content digest. A change to an evaluation rule that changes a frame
   changes it too, through that frame.
