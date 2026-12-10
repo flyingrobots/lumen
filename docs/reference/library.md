@@ -63,8 +63,9 @@ scene's content identity, below). New fields are added at the end. Two scheduled
 provenance have equal bytes; a caller-supplied `Tracer` is not described by the provenance, so a
 render through one is outside that promise. The thread count, the band height, the
 output file and the wall-clock times do not change a pixel, so they are not provenance. The
-command prints them from its own report (`crates/lumen/src/bin/lumen/report.rs`), after the
-provenance, the ray count and the image hash.
+command prints them in its own messages (`crates/lumen/src/bin/lumen/messages.rs`): the
+provenance in `provenance`, the schedule beside the ray count and the image hash in `result`,
+and the times in `timings`.
 
 ## A scene has a content identity
 
@@ -106,7 +107,8 @@ the ray, run and traversal statistics (`RayStatistics` in every `Render`, `RunSt
 
 argument parsing and the usage text (`cli.rs`,
 `cli/usage_error.rs`, with its tests in `cli/tests.rs`), the default thread count from
-`available_parallelism`, the clock, the output file and the terminal (`main.rs`, `report.rs`).
+`available_parallelism`, the clock, the output file and the terminal (`main.rs`; the messages and their JSON writer in
+`messages.rs`, `stats.rs` and `json.rs`).
 Every way the command can fail is a variant of one typed `Failure` (`failure.rs`), which keeps
 the library's or the system's error as its source; its `Display` and `exit_code` are the one
 place that turns a failure into the message after `lumen: ` and the exit status (2 for a
@@ -163,9 +165,8 @@ through the public API and checks its values and its chain.
   saturating, each with the bound that keeps it exact stated beside it, and values reach wider
   types through `From` or `try_from`, not `as`. In the library the one `as` left on such a value
   is `widen` (`u32` to `usize`, lossless under a compile-time assertion, behind a scoped lint
-  exception); the command converts the ray count to `f64` with `as` for the information-only
-  `rays-per-second` and `ns-per-ray`, also behind a scoped exception, and `png.rs` builds its
-  CRC table with one `as` on an index below 256.
+  exception); the command prints no float at all (its times are whole microseconds and it
+  prints no rate), and `png.rs` builds its CRC table with one `as` on an index below 256.
 - `RenderError`, `PathError`, `WorkerError`, `Reservation`, `SizeError`, `SceneError`,
   `SceneBuffer`, `TraceError`, `PlaceError`, `FixedPointError`, `CanyonError`,
   `HeightfieldError`, `BuiltinSceneError` and `PngError` are `#[non_exhaustive]` ([ADR 0002](../adr/0002-library-api-surface.md)).

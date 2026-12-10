@@ -31,26 +31,26 @@ cargo run --release -p lumen -- render --out first.png
 
 The first run compiles Bunny and Lumen with whole-program optimization, which takes a while;
 later runs start at once. Cargo's own lines (`Compiling ...`, `Finished ...`, `Running ...`) go
-to standard error. Then `lumen` prints its report. Abridged: the lines shown are exact, and the
-timing lines it also prints vary from run to run:
+to standard error. Then `lumen` prints three lines, each one JSON object: the render's
+`provenance` when it starts, then its `result` and its `timings`. The first line below is
+exact. The second is abridged: it leaves out `threads` and `threads_asked`, which depend on your
+machine, and every member it shows is exact. The `timings` line, whose times vary from run to
+run, is left out:
 
 ```text
-scene lumen-reference-scene/4
-integrator lumen-diffuse-path/1
-size 320x180
-samples 4
-seed 0
-image sha256:d6e4ff7d768e266a30e54a04d62f6a13aeeebd2f6f68f8783faaaff9c7f505a8
-png first.png (230699 bytes)
+{"schema":"lumen-message/1","type":"provenance","scene":"lumen-reference-scene/4","integrator":"lumen-diffuse-path/1","shading":"bunny-diffuse-shading/1","sampler":"bunny-sobol-owen/1","tone":"bunny-tone-srgb/1","encoding":"bunny-rgba8-opaque/1","bunny":"2cd551e248d55407a8f27e84dcb26d1b1d8768bd","width":320,"height":180,"pixels":57600,"samples":4,"seed":0,"bounces":1,"scene_content":"sha256:f2405288d483691cd3ec16ac2c96de641ea24d26ced3febc1f44c3a13feb3594"}
+{"schema":"lumen-message/1","type":"result","width":320,"height":180,"band_rows":1,"rays":{"total":616658,"closest":406903,"shadow":209755},"image":"sha256:d6e4ff7d768e266a30e54a04d62f6a13aeeebd2f6f68f8783faaaff9c7f505a8","png":{"path":"first.png","bytes":230699}}
 ```
 
 `first.png` is a 320 by 180 picture: a red bumpy sphere, a blue octahedron and a green Stanford
 bunny on a pale floor before a stone wall, lit low from the right, with long shadows. Open it
 with any image viewer.
 
-The `image` line is the image hash: the SHA-256 of the picture's raw pixel bytes. If yours
-differs from the line above, something is wrong: Lumen promises this exact value on every
-machine CI checks, and a test (`tests/tutorial.rs`) runs these steps there.
+The `image` member of `result` is the image hash: the SHA-256 of the picture's raw pixel bytes.
+If yours differs from the value above, something is wrong: Lumen promises this exact value on
+every machine CI checks, and a test (`tests/tutorial.rs`) runs these steps there. To print only
+the hash, pipe the output through a JSON tool such as `jq`:
+`... | jq -r 'select(.type == "result") | .image'`.
 
 ## 3. Render it again on one thread
 
@@ -58,11 +58,11 @@ machine CI checks, and a test (`tests/tutorial.rs`) runs these steps there.
 cargo run --release -p lumen -- render --threads 1
 ```
 
-Without `--out` nothing is written (the report says `png none`), but the hash is still printed:
+Without `--out` nothing is written (`png` is `null`), but the hash is still printed. The
+`result` line, exact this time, since one thread was asked for:
 
 ```text
-threads 1
-image sha256:d6e4ff7d768e266a30e54a04d62f6a13aeeebd2f6f68f8783faaaff9c7f505a8
+{"schema":"lumen-message/1","type":"result","width":320,"height":180,"threads":1,"threads_asked":1,"band_rows":1,"rays":{"total":616658,"closest":406903,"shadow":209755},"image":"sha256:d6e4ff7d768e266a30e54a04d62f6a13aeeebd2f6f68f8783faaaff9c7f505a8","png":null}
 ```
 
 It is the same hash. The first render used every core; this one used one. Every number that
@@ -75,10 +75,11 @@ own, so neither the thread count nor the order the work happens in can change a 
 cargo run --release -p lumen -- render --scene fixed-point --out fixed-point.png
 ```
 
+Abridged as before, the `provenance` and `result` lines with a few of their members:
+
 ```text
-scene lumen-fixed-point-scene/2
-image sha256:857f44a50529d6f2656dd7b4279ec6b3aeb5a4e9c6a5c11575896de2e339a95b
-png fixed-point.png (230699 bytes)
+{"schema":"lumen-message/1","type":"provenance","scene":"lumen-fixed-point-scene/2","integrator":"lumen-smooth-diffuse-path/1"}
+{"schema":"lumen-message/1","type":"result","image":"sha256:857f44a50529d6f2656dd7b4279ec6b3aeb5a4e9c6a5c11575896de2e339a95b","png":{"path":"fixed-point.png","bytes":230699}}
 ```
 
 Fixed Point is the Stanford bunny in sunglasses at a craps table, both dice showing four pips on
@@ -96,13 +97,15 @@ above.
 
 ## What you learned
 
-- `lumen render` builds a scene, renders it, prints a report and, with `--out`, writes a PNG.
-- The `image` line names the picture exactly, and it does not depend on the thread count.
+- `lumen render` builds a scene, renders it, prints its messages as JSON Lines and, with
+  `--out`, writes a PNG.
+- The `image` member of `result` names the picture exactly, and it does not depend on the
+  thread count.
 - A scene is chosen with `--scene`; size and samples change the picture and its hash.
 
 ## Next steps
 
-- Every command, option and report line: the [command reference](reference/cli.md).
+- Every command, option and message: the [command reference](reference/cli.md).
 - How the renderer works and why the hash is stable: [how Lumen renders](explanation.md).
 - The scenes in detail: the [scene reference](reference/scenes.md).
 - Using the library from Rust: the [library reference](reference/library.md).

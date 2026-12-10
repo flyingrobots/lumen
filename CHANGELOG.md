@@ -27,7 +27,8 @@ part was built.
   under `lumen-message/1` (`schemas/lumen-message-1.schema.json`, ADR 0015), of type
   `provenance`, `result`, `timings`, `scene_statistics`, `ray_statistics`,
   `traversal_statistics`, `run_statistics`, `help` or `version`; numbers are integers and times
-  are integer microseconds, information only (flyingrobots/lumen#219). A refused command line or value exits 2 with a message
+  are integer microseconds, information only; the tests check every line against the schema
+  with a JSON parser and validator of their own (flyingrobots/lumen#219). A refused command line or value exits 2 with a message
   (and the usage text, except for a size); anything that fails after that exits 1. Arguments
   are read as OS strings; every option also takes `--option=value`; a separate value that reads
   as an option is refused; leading zeros are decimal. `--out` is checked before the render and
@@ -162,7 +163,8 @@ part was built.
   #115.)
 - **The command's interface, decided** ([ADR 0015](docs/adr/0015-command-interface.md)): a job
   file in, an output directory, versioned JSON Lines on standard output and on standard error, and
-  published JSON Schemas; the key-value report is to be retired. Nothing is built yet.
+  published JSON Schemas; the key-value report is retired. JSON Lines on standard output under
+  `lumen-message/1` is built; the error records, job files and `lumen schema` are not yet.
   (flyingrobots/lumen#218; built by #219 to #222.)
 - **Documentation**: the README as a short router, opening with a rendered picture of the reference
   scene and showing Fixed Point and the canyon beside the command and image hash of each (three

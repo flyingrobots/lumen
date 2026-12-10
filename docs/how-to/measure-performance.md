@@ -32,22 +32,25 @@ python3 $D lumen ~/git/lumen --commit HEAD --fetch --exclusive --cpus 18 --memor
 # thread scaling on a mid-size image
 python3 $D lumen ~/git/lumen --commit HEAD --exclusive --cpus 18 --memory 12g -- \
   bash -c 'cargo build --release --locked -q && for t in 1 2 4 6 8 12 18; do \
-    /target/release/lumen render --width 1280 --height 720 --samples 16 --threads $t | grep -E "^(threads|render-seconds)"; done'
+    /target/release/lumen render --width 1280 --height 720 --samples 16 --threads $t | grep -E "\"type\":\"(result|timings)\""; done'
 ```
 
-Add `--export 4k.png --out "$(mktemp -d)"` to take the PNG out of the container. The interval to
-compare with a wall-clock target such as flyingrobots/lumen#5's 60 seconds is `total-seconds`:
-the whole command after argument parsing, that is scene build, render, hashing and writing the
-PNG; the report shows each part. `rays-per-second` is the rays traced on all threads over the
-render's wall time and `ns-per-ray` that wall time over the rays
-([the report](../reference/cli.md#the-report)), so neither is CPU time per ray; the single-thread
-figure is a run with `--threads 1`.
+Add `--export 4k.png --out "$(mktemp -d)"` to take the PNG out of the container. Each run prints
+its `result` (with `threads`, the workers used) and its `timings`, every time in whole
+microseconds ([`timings`](../reference/cli.md#timings)). The interval to compare with a
+wall-clock target such as flyingrobots/lumen#5's 60 seconds is `total_us`: the whole command
+after argument parsing, that is scene build, render, hashing and writing the PNG; `timings`
+shows each part. The command prints no rate: the rays per second are `result.rays.total` over
+`timings.render_us` (times 10^6), and the time per ray is `render_us` over the rays. Both use the
+render's wall time on all threads, so neither is CPU time per ray; the single-thread figure is a
+run with `--threads 1`.
 
 ## Verify the run
 
-- Every run of the same command at the same commit prints the same `image` line; a different hash
-  means a determinism bug, not noise ([how Lumen renders](../explanation.md#determinism)).
-- Compare `render-seconds` or `total-seconds` only with readings taken on the same machine, in
+- Every run of the same command at the same commit prints the same `image` in its `result`; a
+  different hash means a determinism bug, not noise
+  ([how Lumen renders](../explanation.md#determinism)).
+- Compare `render_us` or `total_us` only with readings taken on the same machine, in
   the same container image, with the same `--cpus`. Interleave the revisions you compare and
   take several runs each; one run is a reading, not a result.
 

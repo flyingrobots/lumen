@@ -37,8 +37,9 @@ request.
 - **Equal provenance means equal bytes** for a scene rendered as its own tracer (R-PROV-1,
   R-PROV-2). Anything that can change a pixel is an identity in the provenance: a scene version,
   an integrator, shading, sampler, tone or encoding identity, or the Bunny commit.
-- **The command's output and exit codes are a contract**: report lines are only ever added, and
-  statistics keys never renamed.
+- **The command's output and exit codes are a contract** (R-OUT-1): every line on standard
+  output is a `lumen-message/1` message, and within that version a member or a message type is
+  only ever added, never removed, renamed or retyped (ADR 0015).
 - **No third-party crate** (R-DEP-1): Bunny's crates from one git repository, pinned by commit.
 
 ## Make a change
@@ -144,10 +145,13 @@ one changes, the change is legitimate only when it is the intended effect of the
 ### Change the command
 
 Update the [command reference](docs/reference/cli.md) with it: tests fail if the page does not
-quote the `--help` text exactly, lacks a row for an option, or lacks a statistics key the command
-prints. A report line or statistics key is added at the end of its group, never renamed. If a
-change alters a line the [tutorial](docs/tutorial.md) shows, `tests/tutorial.rs` fails until the
-tutorial says what the program prints.
+quote the `--help` text exactly, lacks a row for an option, or lacks a statistics member the
+command prints. A message's new member is added at its end, and a new message type is a new
+section; neither is removed, renamed or retyped within `lumen-message/1`. Change
+`schemas/lumen-message-1.schema.json` with it: every test that runs the command checks each line
+against that schema, so a member the schema refuses fails them. If a change alters a member the
+[tutorial](docs/tutorial.md) shows, `tests/tutorial.rs` fails until the tutorial says what the
+program prints.
 
 ### Add a test
 
@@ -171,7 +175,7 @@ checks before it merges. The tests are `tests/generated.rs`, `src/sha256.rs` and
   allowed because they are the code under test. *Medium*: spawns the `lumen` process, writes
   files, or runs real threads at fixed counts. Run one class by file: `cargo test --test cli
   --test threads --test counts --test tutorial` is the medium set; `cargo test --lib --test render --test library --test
-  fixed_point --test statistics` the small set. There is no large class yet.
+  fixed_point --test statistics --test message_schema` the small set. There is no large class yet.
 - **Hermetic files** (rule 8). A test that writes files makes a `Scratch` directory (see
   `crates/lumen/tests/cli.rs`) named for the test and the process id under `CARGO_TARGET_TMPDIR`,
   runs the command with it as the working directory, passes absolute paths and removes it when
