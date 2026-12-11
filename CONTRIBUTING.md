@@ -272,17 +272,20 @@ that:
 
 - has every commit signed;
 - has all its review threads resolved;
-- is up to date with `main` (the project merges `main` into the branch rather than rebasing a
-  branch under review);
-- passes the ten required checks: `fmt, clippy`, `Determinism / Linux x86-64`,
+- merges into `main` without conflicts;
+- passes the eleven required checks: `fmt, clippy`, `Determinism / Linux x86-64`,
   `Determinism / Linux aarch64`, `Determinism / macOS aarch64`, `Determinism / Windows x86-64`,
   `Determinism / WebAssembly (wasm32-wasip1, Node)`, `Gates / cargo-deny`, `Gates / cargo-audit`,
-  `Gates / file length` and `Gates / nondeterminism`;
+  `Gates / file length`, `Gates / nondeterminism` and `Gates / doc links`;
 - is merged with a merge commit (the only method allowed).
 
-`main` cannot be deleted or force-pushed. `Gates / doc links` and `Signal / coverage` run on
-every pull request but are not required. A pull request that changes only `.gitignore` files
-passes the ten required checks without building or testing anything
+A branch need not be up to date with `main`: merge `main` into it only when the two conflict, and
+then merge rather than rebase a branch under review. Repository administrators can merge a pull
+request past these rules; `main` still takes no direct push.
+
+`main` cannot be deleted or force-pushed. `Signal / coverage` runs on every pull request but is
+not required. A pull request that changes only `.gitignore` files passes the eleven required
+checks without building or testing anything
 ([a change that cannot affect the build](#a-change-that-cannot-affect-the-build)), and
 `Signal / coverage` is skipped for it.
 
