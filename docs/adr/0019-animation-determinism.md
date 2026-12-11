@@ -61,10 +61,11 @@ accumulated delta, so frame N's time never depends on frame N - 1. The model was
 | Duration | Rate | Exact ticks | Ticks |
 | --- | --- | --- | --- |
 | 1.5 s, `Seconds::new(3, 2)` | 25 fps, `25/1` | 37.5 | 38, the even neighbour |
+| 0.5 s, `Seconds::new(1, 2)` | 25 fps, `25/1` | 12.5 | 12, the even neighbour |
 | 1 s, `Seconds::new(1, 1)` | 30000/1001 fps | 29.97... | 30 |
 | 0 s | any | 0 | 0, and a tween of it is refused |
 
-_Table 1. The decision's three worked examples of the rounding rule. A half rounds to the even
+_Table 1. Worked examples of the rounding rule. A half rounds to the even
 neighbour, and a zero-tick tween is an error, not an instant change._
 
 A fine tick independent of frames was rejected; it can return later as a new timeline version,
@@ -195,8 +196,8 @@ error that names the frame and, where one is to blame, the object. Nothing is cl
 
 ### GIF bytes
 
-A GIF's bytes are a function of the frames' RGBA8 bytes, the rate and the loop count only, and each
-GIF frame's palette and pixels depend on that frame alone.
+For `lumen-gif/1`, the common frame width and height, the ordered RGBA8 frame buffers, the rate
+and the loop count determine the GIF bytes. Each frame's palette and pixels depend on that frame alone.
 [Decided 2026-12-10](https://github.com/flyingrobots/lumen/issues/67#issuecomment-7579803208) for
 `lumen-gif/1`:
 
@@ -227,17 +228,15 @@ that the encoder and Lumen's SHA-256 are not checked only against themselves.
 | Point | Enforced by |
 | --- | --- |
 | Purity | flyingrobots/lumen#66 (`scene_at(&self, …)`, the call-counting mutation), flyingrobots/lumen#82 (a memoising `pose_at` fails a seeded random-order test), flyingrobots/lumen#73 (an impure wrapper turns the order test red) |
-| Time | flyingrobots/lumen#66 (`FrameRate` reduced, a zero numerator or denominator refused), flyingrobots/lumen#81 (integer start ticks from hand-derived tables, a zero duration refused) |
+| Time | flyingrobots/lumen#66 (`FrameRate` reduced, a zero numerator or denominator refused), flyingrobots/lumen#81 (integer start ticks from hand-derived tables, both half-even ties in Table 1: 37.5 → 38 and 12.5 → 12, a zero-tick tween refused) |
 | Frame independence | flyingrobots/lumen#73 (random orders, 1 and 4 threads, band heights 1 and 8, native and `wasm32-wasip1`), flyingrobots/lumen#64 (`--frame 7` equals frame 7 of the run), flyingrobots/lumen#65 (a one-frame GIF equals that frame of the full GIF) |
-| One seed | flyingrobots/lumen#66 (`render_frame` takes one `RenderSettings`), flyingrobots/lumen#62 (the content encoding has one seed field) |
+| One seed | flyingrobots/lumen#66 (`render_frame` takes one `RenderSettings`), flyingrobots/lumen#62 (the content encoding has one seed field), flyingrobots/lumen#73 (render the same scene at indices 0 and 1 with seed-sensitive settings and compare both frames to a direct still render using the declared seed. Verify that replacing the seed with `seed ^ frame_index` fails the comparison at index 1) |
 | Identities | flyingrobots/lumen#62 (both digests, the by-hand encoding test, one-field-changed cases, the frame-count mutation) |
 | Errors, not clamps | flyingrobots/lumen#66 (`FrameError` names the frame), flyingrobots/lumen#79 (`OutsideTraceDomain` names the object), flyingrobots/lumen#76 (camera refusals with the frame), flyingrobots/lumen#97 (irradiance refusal with the frame) |
 | GIF bytes | flyingrobots/lumen#72 (the fixed palette and dither), flyingrobots/lumen#69 (the container and delay rule, 60 fps refused), flyingrobots/lumen#65 (the same bytes on 1 and 8 threads) |
 | Goldens | flyingrobots/lumen#62 (the Python-computed digest), flyingrobots/lumen#68 (the demo's content digest), flyingrobots/lumen#64 and #65 (image and GIF goldens) |
 
-_Table 5. Each point of this record and the plan issues that enforce it. Every point but one has
-a planned test; the seed policy is enforced by shape instead, since neither `render_frame` nor the
-content encoding has room for a second seed._
+_Table 5. Each point of this record and the plan issues that enforce it._
 
 ## Consequences
 
@@ -249,7 +248,7 @@ content encoding has room for a second seed._
 - An animation whose noise should differ per frame cannot be expressed under
   `lumen-animation-content/1`: it needs a new identity.
 - The documentation describes this contract as current behaviour only once the implementation
-  issues land; until then this record stays proposed.
+  issues land. The decision stays proposed until the maintainer accepts it on this pull request.
 
 ## Rejected
 
